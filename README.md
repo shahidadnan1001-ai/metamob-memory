@@ -15,19 +15,34 @@ PostgreSQL 17 + pgvector  (FORCE RLS on memory tables, app connects as non-super
 
 ## Run it
 
-Prerequisites: Docker, Python 3.12, Node 20, an Anthropic API key.
+Prerequisites: Docker and an Anthropic API key.
 
 ```bash
-cp .env.example .env                 # then set ANTHROPIC_API_KEY=...
-docker compose --profile embeddings up -d          # Postgres 17 + pgvector (:5433) and Ollama (:11434)
-docker exec metamob-ollama ollama pull bge-m3       # BGE-M3 embedding model (1.2 GB, once)
-python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
-.venv/bin/python -m app.db.migrate   # schema + RLS (add --reset to start clean)
-.venv/bin/python -m seed.seed_metamob
+cp .env.example .env                  # then set ANTHROPIC_API_KEY=...
+docker compose up -d --build          # everything: db, BGE-M3, migrations, api, workers, mcp, portal
+docker compose run --rm seed          # load (or reset) the fictional MetaMob demo data
+```
 
+| Service | URL / role |
+|---|---|
+| `web` | Portal: http://localhost:3000 |
+| `api` | API: http://localhost:8000 (`/health` checks Postgres, BGE-M3 and Claude) |
+| `mcp` | MCP server for AI agents: http://localhost:8001/mcp |
+| `workers` | Inbox consumer + outbox dispatcher (`docker compose up -d --scale workers=3`) |
+| `db` | Postgres 17 + pgvector on localhost:5433 |
+| `ollama` | BGE-M3 embeddings on localhost:11434 |
+| `migrate`, `ollama-init` | Run once at start-up (schema, model download), then exit |
+
+All ports bind to 127.0.0.1. On the first start, `ollama-init` downloads BGE-M3 (1.2 GB). Logs: `docker compose logs -f api workers`.
+
+**Local development without containers** (needs Python 3.12 and Node 20): start only the data services with `docker compose up -d db ollama ollama-init`, then
+
+```bash
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.lock
+.venv/bin/python -m app.db.migrate && .venv/bin/python -m seed.seed_metamob
 .venv/bin/uvicorn app.main:app --port 8000      # API
-.venv/bin/python -m app.workers                 # inbox consumer + outbox dispatcher (run 1+ copies)
-.venv/bin/python -m app.mcp_server              # MCP server for agents (:8001/mcp)
+.venv/bin/python -m app.workers                 # inbox consumer + outbox dispatcher
+.venv/bin/python -m app.mcp_server              # MCP server (:8001/mcp)
 cd web && npm install && npm run dev            # portal on http://localhost:3000
 ```
 
