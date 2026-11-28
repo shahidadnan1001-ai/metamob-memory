@@ -19,7 +19,8 @@ Prerequisites: Docker, Python 3.12, Node 20, an Anthropic API key.
 
 ```bash
 cp .env.example .env                 # then set ANTHROPIC_API_KEY=...
-docker compose up -d                 # Postgres 17 + pgvector on :5433
+docker compose --profile embeddings up -d          # Postgres 17 + pgvector (:5433) and Ollama (:11434)
+docker exec metamob-ollama ollama pull bge-m3       # BGE-M3 embedding model (1.2 GB, once)
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python -m app.db.migrate   # schema + RLS (add --reset to start clean)
 .venv/bin/python -m seed.seed_metamob
@@ -77,7 +78,8 @@ Built as written, including the access policy (contractor scopes `['game_a']`; c
 
 1. **Write RLS policies** (`003_impl.sql`). FORCE RLS with only the LLD's SELECT policies rejects every INSERT/UPDATE. INSERT/UPDATE policies use the same predicate, so a commit runs under the approving principal's grants and the database double-checks it.
 2. **`ingestion_queue` table** for `POST /v1/ingest → {job_id, status}`.
-3. **Embeddings.** Anthropic has no embeddings API. Set `EMBEDDING_URL` to a BGE-M3 server (Ollama `/api/embed` or TEI `/embed`); when unset, a deterministic local hashing embedder is used (lexical similarity only) and the conflict threshold defaults to 0.35 instead of 0.85 (a wider net; Claude's conflict judge makes the final call).
-4. **LLM.** Claude (`claude-opus-5-5`) through `app/llm.py`, structured outputs for the classifier/extractor/judge, server-side refusal fallbacks on (`LLM_FALLBACKS=default`).
-5. **Contract artist** seeded as a fifth demo principal so all four access levels in the brief can be shown.
-6. **Ingestion result redaction.** The submitter only sees extracted items inside their own grants; restricted items show as "routed to restricted review".
+3. **Embeddings: self-hosted BGE-M3 (required).** Anthropic has no embeddings API, and the HLD calls for a self-owned stack, so BGE-M3 runs locally in Ollama (`docker compose --profile embeddings up -d`, then `docker exec metamob-ollama ollama pull bge-m3`). There is no fallback: if the model is unreachable, search and ingestion return a clear 503 and `/health` reports it.
+4. **Conflict threshold 0.70, not the LLD's 0.85.** Measured on BGE-M3 with the seed data, real updates scored 0.738 (PriceService PR vs the old price-config note) and 0.863 (Blitz reschedule vs the old calendar entry), while *unrelated* same-topic notes scored up to 0.872. Similarity alone can't decide "this replaces that", so the threshold only shortlists up to 3 candidates and Claude's conflict judge makes the decision.
+5. **LLM.** Claude (`claude-opus-5-5`) through `app/llm.py` (provider adapter pattern, `app/llm_providers/`), structured outputs for the classifier/extractor/judge, server-side refusal fallbacks on (`LLM_FALLBACKS=default`).
+6. **Contract artist** seeded as a fifth demo principal so all four access levels in the brief can be shown.
+7. **Ingestion result redaction.** The submitter only sees extracted items inside their own grants; restricted items show as "routed to restricted review".

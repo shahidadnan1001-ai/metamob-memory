@@ -39,7 +39,10 @@ class Settings:
     llm_fallbacks: str = _env("LLM_FALLBACKS", "default")  # anthropic adapter: server-side refusal fallbacks
     embedding_url: str = _env("EMBEDDING_URL")
     embedding_model: str = _env("EMBEDDING_MODEL", "bge-m3")
-    conflict_threshold: float = float(_env("CONFLICT_THRESHOLD") or ("0.85" if _env("EMBEDDING_URL") else "0.35"))
+    # Shortlist threshold for the conflict judge, calibrated on BGE-M3 with the seed data: true updates
+    # scored 0.738 and 0.863 while unrelated same-topic notes reached 0.872, so similarity alone cannot
+    # decide "this replaces that". 0.70 shortlists up to 3 candidates; the Claude judge decides.
+    conflict_threshold: float = float(_env("CONFLICT_THRESHOLD") or "0.70")
     reranker_url: str = _env("RERANKER_URL")
     web_origin: str = _env("WEB_ORIGIN", "http://localhost:3000")
     workspace_id: str = "metamob"
