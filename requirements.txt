@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+asyncpg
+pydantic
+pyjwt
+argon2-cffi
+anthropic>=2.14
+fastmcp
+httpx
+python-dotenv
+pytest
+pytest-asyncio

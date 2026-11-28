@@ -1,0 +1,139 @@
+METAMOB STUDIOS  •  ENGINEERING ARCHITECTURE
+High-Level Design (HLD)
+Organisational Memory Layer for Humans & AI Agents
+
+System
+MetaMob Organisational Memory Layer
+Architecture Style
+Modular Monolith (FastAPI) + PostgreSQL 17 (RLS, pgvector, BM25) + Internal MCP Server
+Target Audience
+Founder, Full-Time Core Team, Global Contractors, Internal AI Agents
+Document Version
+v1.0 — November 2026
+Primary Design Goal
+Zero-trust, self-owned memory layer with practical startup scope and clean scale hooks
+
+1. Executive Summary & Architectural Philosophy
+MetaMob Studios acquires, builds, and scales games on Roblox using a lean core team, globally distributed contractors, and a growing fleet of specialised AI agents (game design, Lua coding, live-ops checklists, and data analysis). Today, every new team member or agent starts with zero institutional context. This High-Level Design defines an in-house, self-owned organisational memory layer that serves humans and AI agents from a single source of truth, enforces strict role-based and scope-based access boundaries, answers plain-language queries, and stays current with minimal manual effort.
+Core Architectural Principle: Keep the Security Boundary Small and in One Place
+All read and write paths pass through one FastAPI modular monolith backed by PostgreSQL Row-Level Security (RLS). No orchestration framework (such as LangChain) or LLM prompt is trusted to enforce permissions. Everything around this core boundary—embedding models, queues, workflow engines, or dedicated vector indexes—can be swapped as MetaMob scales without rewriting access control.
+
+Modular Monolith over Microservices: A single FastAPI application and one PostgreSQL 17 instance eliminate distributed-systems overhead while keeping clean internal module boundaries for a small engineering team.
+Plain Python in the Trust Path: LangChain is intentionally omitted. Its retriever abstractions obscure where permission filtering occurs and introduce frequent breaking changes. Plain Python, raw parameterised SQL, and the LLM SDK keep the read path deterministic (~100 lines) and fully auditable.
+Single Unified Write Path: Automated sources (meeting notes, Git webhooks, metrics jobs), human edits, and AI agent proposals all converge on one Approval Queue. Memory is never silently overwritten; outdated records are superseded.
+Self-Owned, Standard Industry Stack: Built entirely on open, self-hostable primitives (PostgreSQL 17, pgvector, FastAPI, FastMCP, Next.js) with zero lock-in to external third-party memory SaaS platforms.
+2. Memory Taxonomy (What Goes In)
+Rather than dumping all organisational knowledge into an unstructured vector database, memory is separated into five strongly typed domains inside PostgreSQL. Structured metrics and decisions live in relational tables to prevent numeric hallucinations, while unstructured playbooks and technical notes live in versioned, ACL-tagged chunks.
+Memory Category
+Contents & Examples
+Storage Representation
+Primary Sources
+Stable Organisational Facts
+Company mission, repeatable Roblox growth playbook, brand & art guidelines
+Versioned documents & chunks (pgvector + BM25)
+Founder & Core Team onboarding documents
+Changing Operational State
+Quarterly goals, per-game DAU, retention, revenue, live-event calendars
+Structured SQL tables (game_metrics, goals)
+Automated daily/weekly metrics jobs, PM updates
+Decision Log (ADRs)
+Pricing shifts (e.g., Game B starter pack), roadmap pivots, author, timestamp, rationale
+Structured decisions table with supersedes_id
+Extracted from meeting notes, direct PM/Founder logs
+Per-Game Technical & Art
+Lua coding rules, shop architecture notes, asset specs, open tasks
+Versioned chunks tagged with game scope & domain
+Git webhooks (PRs/commits), contractor updates
+Principals & Access Policies
+Email-based human identities, AI agent identities, is_admin flag, data scopes/domains, expiry dates
+Relational principals & grants tables
+Admin onboarding and contract lifecycle updates
+
+3. Layered Architecture: Separated Read & Write Paths
+The architecture explicitly separates the low-latency Read Path from the asynchronous Write Path, converging on a single PostgreSQL 17 database and a shared Approval Queue.
+Figure 1: Layered Modular Monolith Architecture separating Read Path, Write Path, and RLS Security Boundary
++-----------------------------------------------------------------------------------+ | 1. CLIENTS & EVENT SOURCES                                                        | |  [Humans: Next.js Web UI]   [AI Agents: Lua, Live-Ops, Analyst]   [Git/Notes/Cron]| +------------------+----------------------------------+-----------------------------+                    |                                  |                             |                    v                                  v                             | +-----------------------------------------------------+                             | | 2. IDENTITY & PROTOCOL EDGE                         |                             | |  [Internal MCP Server] ---> [Auth Gateway: Effective Grants = Owner ∩ Agent Role] | +------------------+----------------------------------+                             |                    |                                                                |                    v                                                                v +-----------------------------------------------------------------------------------+ | 3. MODULAR MONOLITH (Single FastAPI Service — No Framework in Trust Path)         | |                                                                                   | |  [READ PATH]                                  [WRITE PATH]                        | |   Intent Classifier & Policy Gate              Ingestion Workers                  | |   (Early Refusal if Out of Scope)              (Split Mixed Docs + Extract + Diff)| |             |                                            |                        | |             v                                            v                        | |   Memory Retriever                             Approval Queue Logic <---+         | |   (Parameterised SQL + Hybrid Search)          (Auto-Approve Low Risk / |         | |             |                                   Hold High Risk)         |         | |             v                                            |              |         | |   Grounded LLM Generator                       Versioned Writer         |         | |   (Citations + Grant-Hashed Cache)             (Supersede + Event Queue)     |         | |                                                                         |         | |   * Humans & Agents also submit corrections/proposals ------------------+         | +------------------+---------------------------------------+------------------------+                    |                                       |                    v                                       v +-----------------------------------------------------------------------------------+ | 4. POSTGRESQL 17 (Single Source of Truth + Security Boundary)                     | |  [Row-Level Security (RLS): SET LOCAL workspace_id, allowed_scopes, domains]      | |  Tables: document_chunks (pgvector+BM25) | game_metrics | goals | decisions       | |          approval_queue | event_queue | audit_log | principals                  | +-----------------------------------------------------------------------------------+     
+
+3.1 Read Path Flow
+1. Identity & Grant Resolution: Humans authenticate via the internal portal; AI agents authenticate via the internal MCP server. The Auth Gateway validates the signed JWT and computes the caller's effective grants.
+2. Intent Classification & Early Policy Gate: A lightweight classifier maps the plain-language query to requested domains and scopes, choosing between SQL (metrics/goals/decisions) and Hybrid Search (docs). If the requested domain is outside the caller's grants, the request is politely declined immediately with zero database queries.
+3. RLS-Scoped Retrieval: For permitted queries, the Memory Service opens a Postgres transaction, injects session grants via SET LOCAL, and runs parameterised SQL or Hybrid Search (BM25 + pgvector cosine similarity). Restricted rows are physically filtered out by the database engine.
+4. Grounded Generation: The LLM synthesises an answer strictly from permitted rows and attaches inline citations (document title, version, updated timestamp). If no permitted evidence exists, it abstains rather than guessing.
+3.2 Write Path Flow
+1. Automated & Manual Ingestion: Meeting notes, Git PR summaries, weekly metrics jobs, and human/agent corrections all enter through a single /v1/ingest endpoint.
+2. Mixed-Document Splitting: Workers split multi-topic inputs (for example, a meeting note discussing both Game A shop tuning and a confidential acquisition target) into separate atomic items with independent scope and domain labels.
+3. Conflict Detection: Each extracted item is embedded and compared against active records in the same scope/domain (cosine similarity > 0.85). Contradictions are linked via supersedes_id.
+4. Approval & Transactional Commit: Low-risk routine notes auto-approve; canonical decisions, goals, and sensitive domains pause in the Approval Queue for the scope owner. Approved writes mark the previous version as superseded and append an event to event_queue in one atomic transaction.
+4. Zero-Trust Access Control & Delegated Agent Identity
+Access control enforces MetaMob's four core roles and guarantees that an AI agent cannot be social-engineered or prompt-injected into revealing data outside its owner's clearance.
+Access Level
+Permitted Context (Scopes & Domains)
+Strictly Prohibited
+Executive / Full Access (e.g., Founder)
+Global + all games; all domains (strategy, finances, deals, goals, metrics, code, art, decisions)
+Nothing is off limits
+Full-Time Core Team (Product, Live Ops, Art Lead)
+Global + all games; goals, playbook, game metrics, roadmaps, decisions, code, art, live-ops
+Fundraising, salaries, games planned for acquisition
+Contract Lua Developer (Assigned to 1 Game)
+Assigned game only (e.g., Game A); code notes, coding rules, live-event calendar, open tasks
+Other games, revenue/finance figures, acquisition plans, salaries, art specs
+Contract Artist (Assigned to 1 Game)
+Assigned game only (e.g., Game A); brand & art guidelines, asset specs, upcoming live events
+Code notes/rules, finances/revenue, acquisition plans, salaries, other games
+
+Delegated Agent Identity (Owner Grants ∩ Agent Role)
+An AI agent never simply inherits a blank cheque from its owner. Every agent has its own principal record bound to an owner_id. Effective access is computed as the strict intersection of the owner's grants and the agent's functional role. A contractor's Lua agent can never exceed the contractor's Game A code scope, and a Founder's live-ops checklist agent does not receive unnecessary access to salaries or acquisition deals.
+Email-Based Identity & Separation of Admin Privileges from Data Access
+Human authentication is strictly email-based rather than tied to hardcoded job titles. Administrative privileges (is_admin = true, governing user onboarding and AI agent provisioning) are completely decoupled from data-read access (allowed_scopes and allowed_domains enforced by Postgres RLS). If onboarding duties transfer to the Head of Engineering (head.eng@metamob.gg), they receive is_admin = true to manage principals without inheriting access to sensitive domains like fundraising, salaries, or acquisitions—and admins cannot grant scopes or domains above their own ceiling.
+
+5. Freshness, Governance & Human-Agent Collaboration
+Humans and AI agents operate on the exact same underlying records. Humans use an internal Next.js portal to ask questions, inspect source citations, edit stale entries directly, and review AI-proposed updates.
+Memory / Decision Type
+Scope
+Who Can Propose
+Approval Rule
+Strategy, Acquisitions, Finances, Salaries
+global
+Founder, AI Worker
+Founder approval required
+Quarterly Goals, Playbook, Monetisation Decisions
+global / game_x
+Core Team, AI Worker
+Scope Owner on Core Team (PM / Live Ops Lead)
+Per-Game Art Guidelines & Asset Specs
+game_x
+Contract Artist, Core Team, AI Worker
+Art Lead (Core Team)
+Per-Game Lua Coding Rules & Architecture
+game_x
+Contract Lua Dev, Core Team, AI Worker
+Core Team Technical/Product Owner
+Routine Meeting Summaries, Open Tasks, Metrics Cron
+game_x / global
+Automated Pipelines, Core Team
+Auto-approved (logged to audit trail)
+
+6. Top Risks & Mitigations
+Risk
+Failure Mode
+Architectural Mitigation
+Prompt Injection & Data Leakage
+A contractor tricks their Lua agent into printing revenue figures or acquisition targets.
+Defense-in-depth: early policy gate refuses before retrieval, and Postgres RLS strips unauthorised rows before the LLM ever sees them. Backed by automated red-team evals.
+Stale or Conflicting Memory
+Old pricing decisions or deprecated Lua rules remain active alongside newer meeting notes.
+Ingestion workers run semantic similarity diffing (>0.85) to flag contradictions, link supersedes_id, and mark old records superseded (archived for audit, excluded from active reads).
+Cross-Role Cache Bleed
+A cached response generated for a Founder is served to a Core Team member or contractor.
+Every retrieval or answer cache key incorporates a deterministic SHA-256 hash of the caller's effective grants (workspace + role + sorted scopes + sorted domains).
+Mixed-Document Over-Locking
+A meeting note with both Game A tasks and an acquisition target gets locked to Founder-only.
+Ingestion splits mixed documents into independently labelled atomic items so Game A devs see the task while acquisition notes stay Founder-only.
+
+7. Scaling Roadmap (How This Grows)
+To keep Day-1 scope practical while avoiding painful rewrites later, four low-cost architectural hooks are baked into the initial schema and service design:
+workspace_id on Every Table: Trivial to include now; makes environment isolation, database partitioning, and multi-studio expansion effortless later.
+Chunk-Level ACL Labels: Copying scope and domain directly onto every document_chunks row allows Postgres RLS to filter vector searches without expensive table joins.
+Event Queue Table (Transactional Event Queue Pattern): Every approved commit writes an event row to event_queue. Moving from simple Postgres workers to Kafka/Redis or self-hosted Temporal (for durable multi-step human approvals) requires zero changes to core producers.
+Graceful Scaling Path: As MetaMob grows from 2 games to 50+ games: (1) upgrade static role presets to self-hosted OPA or Cedar ABAC with automatic contract expiry; (2) partition pgvector HNSW indexes by workspace and game, or pair self-hosted Qdrant payload filtering with Postgres re-verification; (3) add Postgres read replicas for retrieval and export audit logs to immutable object storage; (4) run the permission-regression eval suite in CI on every policy, prompt, or connector change.
