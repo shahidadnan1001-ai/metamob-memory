@@ -1,7 +1,7 @@
 # Founder Strategy Sync (2026-11-20)
 
 ## Attendees
-Maya Okafor (Founder), Tom Lindqvist (Head of Engineering) and Priya Sharma (Product Manager) for the first half; Founder and Head of Engineering only for the second half.
+David Miller (Founder), Tom Harris (Head of Engineering) and Mark Lee (Product Manager) for the first half; Founder and Head of Engineering only for the second half.
 
 ## Game A action items
 - Lava Lagoon Tycoon shop work must be merged before the Weekend Shop Blitz code freeze on Wednesday 2026-12-02 at 18:00 UTC.

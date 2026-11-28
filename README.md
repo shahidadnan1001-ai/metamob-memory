@@ -67,10 +67,10 @@ Demo without GitHub (sends a correctly signed merged-PR event that moves Game A'
 |---|---|---|
 | `executive_admin` | founder@metamob.gg | Founder — everything, admin |
 | `head_eng` | head.eng@metamob.gg | Core team + admin (cannot see/grant fundraising, salaries, acquisitions) |
-| `core_pm` | priya.sharma@metamob.gg | Full-time core team (PM) |
-| `contract_lua_dev_a` | diego.ramos@contractors.metamob.gg | Contract Lua dev, Game A |
-| `contract_artist_a` | lena.kovac@contractors.metamob.gg | Contract artist, Game A |
-| `lua_agent_a` | (agent owned by Diego) | Owner ∩ Lua-agent role |
+| `core_pm` | mark.lee@metamob.gg | Full-time core team (PM) |
+| `contract_lua_dev_a` | sam.brown@contractors.metamob.gg | Contract Lua dev, Game A |
+| `contract_artist_a` | ben.clark@contractors.metamob.gg | Contract artist, Game A |
+| `lua_agent_a` | (agent owned by Sam) | Owner ∩ Lua-agent role |
 
 ## Implementation notes and deviations from the LLD
 

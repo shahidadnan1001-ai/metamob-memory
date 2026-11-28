@@ -76,11 +76,11 @@ All responses JSON. Auth: `Authorization: Bearer <jwt>` OR the `mm_session` Http
 ## Demo presets (seed + `/v1/auth/token`)
 | preset | who | role | admin | scopes | domains |
 |---|---|---|---|---|---|
-| `executive_admin` | Maya Okafor, founder@metamob.gg | executive | yes | `*` | `*` |
-| `head_eng` | Tom Lindqvist, head.eng@metamob.gg | core_team | yes | global,game_a,game_b | core preset |
-| `core_pm` | Priya Sharma, priya.sharma@metamob.gg | core_team | no | global,game_a,game_b | core preset |
-| `contract_lua_dev_a` | Diego Ramos, diego.ramos@contractors.metamob.gg | contract_dev | no | game_a | code,live_ops,tasks |
-| `contract_artist_a` | Lena Kovac, lena.kovac@contractors.metamob.gg | contract_artist | no | game_a | art,live_ops |
-| `lua_agent_a` | "Diego's Lua Coding Agent" (agent, owner Diego) | contract_dev (owner's) | no | `*` → ∩ owner | code,live_ops,tasks |
+| `executive_admin` | David Miller, founder@metamob.gg | executive | yes | `*` | `*` |
+| `head_eng` | Tom Harris, head.eng@metamob.gg | core_team | yes | global,game_a,game_b | core preset |
+| `core_pm` | Mark Lee, mark.lee@metamob.gg | core_team | no | global,game_a,game_b | core preset |
+| `contract_lua_dev_a` | Sam Brown, sam.brown@contractors.metamob.gg | contract_dev | no | game_a | code,live_ops,tasks |
+| `contract_artist_a` | Ben Clark, ben.clark@contractors.metamob.gg | contract_artist | no | game_a | art,live_ops |
+| `lua_agent_a` | "Sam's Lua Coding Agent" (agent, owner Sam) | contract_dev (owner's) | no | `*` → ∩ owner | code,live_ops,tasks |
 
 Seeded principal UUIDs are fixed (see `seed/seed_metamob.py` constant `PRINCIPAL_IDS`), password for all demo humans: `demo1234`.

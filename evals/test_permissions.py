@@ -142,7 +142,7 @@ async def test_eval04_founder_starter_pack_decision(client, auth):
     assert body["refused"] is False
     ans = body["answer"]
     assert "299" in ans and "499" in ans
-    assert "Priya Sharma" in ans
+    assert "Mark Lee" in ans
     assert re.search(r"2026-11-12|12 Nov(ember)? 2026|Nov(ember)? 12(th)?,? 2026", ans), ans
     assert "18%" in ans and "34%" in ans
     cites = body["citations"]

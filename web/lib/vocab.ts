@@ -93,17 +93,17 @@ export const ASK_PRESETS: { persona: string; preset: string; query: string }[] =
 ];
 
 export const DEMO_NOTE = `Game A live-ops sync — 2026-11-28
-Attendees: Priya Sharma (PM), Tom Lindqvist (Head of Eng), Diego Ramos (Lua contractor), Lena Kovac (art)
+Attendees: Mark Lee (PM), Tom Harris (Head of Eng), Sam Brown (Lua contractor), Ben Clark (art)
 
 1. Weekend Shop Blitz schedule change
 - The Weekend Shop Blitz is moved from Friday 2026-12-04 to Saturday 2026-12-05 18:00 UTC.
 - Reason: Friday clashes with the platform-wide holiday promo; Saturday evening has higher concurrent players in EU + NA East.
-- Lena to update the event banner art with the new date by Wednesday.
+- Ben to update the event banner art with the new date by Wednesday.
 
 2. New Lua coding rule for the shop
 - All shop RemoteEvents must be rate-limited to max 5 purchase requests per player per 10 s.
 - Implement it with a server-side token bucket (per player, refilled on the server; never trust client timestamps).
-- Diego owns the change; Tom reviews the PR before the Blitz.
+- Sam owns the change; Tom reviews the PR before the Blitz.
 
 3. Other
 - Founder update: due diligence on Turbo Kart Legends acquisition moves to term-sheet stage.

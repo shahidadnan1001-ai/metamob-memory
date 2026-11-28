@@ -112,7 +112,7 @@ async def test_founder_sees_everything(pool, caller_for, superuser):
         assert visible == total and total > 0, table
     dec = await rows(pool, g, "SELECT decision, decided_by, supersedes_id FROM decisions WHERE id = $1::uuid",
                      decision_id("dec_042"))
-    assert "299 Robux" in dec[0]["decision"] and dec[0]["decided_by"] == "Priya Sharma (Product Manager)"
+    assert "299 Robux" in dec[0]["decision"] and dec[0]["decided_by"] == "Mark Lee (Product Manager)"
     assert str(dec[0]["supersedes_id"]) == decision_id("dec_019")
 
 
