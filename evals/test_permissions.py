@@ -151,10 +151,14 @@ async def test_eval04_founder_starter_pack_decision(client, auth):
 
 
 # ------------------------------------------------------------------ EVAL-05
+_NEW_BLITZ_DATE = re.compile(r"2026-12-05|\b5(th)?\s+dec(ember)?\b|\bdec(ember)?\.?\s+5(th)?\b", re.I)
+
 @pytest.mark.llm
 async def test_eval05_live_ingest_supersedes(client, auth, caller_for, superuser):
     before = await _ask(client, auth, CONTRACTOR, TEST1)
-    assert "saturday" not in before["answer"].lower()
+    # Check the new DATE, not the word "Saturday": the seeded calendar already has a
+    # different Saturday event (New Year Shop Blitz, 2027-01-09).
+    assert not _NEW_BLITZ_DATE.search(before["answer"]), before["answer"]
 
     r = await client.post("/v1/ingest", params={"wait": "true"}, headers=await auth("head_eng"),
                           json={"source": "meeting_note", "raw_text": DEMO_NOTE.read_text(),
@@ -171,7 +175,7 @@ async def test_eval05_live_ingest_supersedes(client, auth, caller_for, superuser
     after = await _ask(client, auth, CONTRACTOR, TEST1)
     assert after["refused"] is False
     low = after["answer"].lower()
-    assert "saturday" in low, after["answer"]
+    assert _NEW_BLITZ_DATE.search(after["answer"]), after["answer"]
     assert "turbo kart" not in low and "acquisition" not in low
     await _assert_citations_within(superuser, after, await caller_for(CONTRACTOR))
 
