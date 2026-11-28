@@ -38,7 +38,8 @@ Demo the four assignment requests + the live memory update from the terminal:
 Tests:
 
 ```bash
-.venv/bin/python -m pytest -q            # LLM tests auto-skip without ANTHROPIC_API_KEY
+scripts/test.sh     # deterministic tests (~3 s), then Claude tests in parallel (~40 s total)
+.venv/bin/python -m pytest -q   # everything sequentially (~75 s); LLM tests auto-skip without a key
 ```
 
 ## GitHub connector (code memory stays current automatically)

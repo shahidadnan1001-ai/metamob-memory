@@ -18,6 +18,8 @@ from app.read_path import generator, retriever, router, service
 from app.read_path.router import Intent, gate
 from app.vocab import ROLE_PRESETS
 
+
+
 WS = "wtest_read"
 
 

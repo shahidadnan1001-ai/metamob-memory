@@ -20,6 +20,8 @@ from app.db.session import to_pgvector
 from app.write_path import approvals, ingest, worker
 from app.write_path.api import list_events, router
 
+
+
 WS = "wtest_write"
 TAG = uuid.uuid4().hex[:8]
 

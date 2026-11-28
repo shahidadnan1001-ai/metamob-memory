@@ -22,6 +22,19 @@ from app.config import settings
 from app.demo_presets import DEMO_PRINCIPALS
 
 
+def pytest_sessionstart(session):
+    """Seed ONCE per test run, in the controller process, before any xdist worker starts.
+    Workers (and a plain non-parallel run) then only read the seeded data, so parallel
+    workers never race on delete/re-insert."""
+    if hasattr(session.config, "workerinput"):  # xdist worker: the controller already seeded
+        return
+    import asyncio
+
+    from seed.seed_metamob import seed
+
+    session.config._metamob_seed = asyncio.run(seed(verbose=False))
+
+
 def pytest_collection_modifyitems(config, items):
     from app.llm import llm_available
 
@@ -34,10 +47,9 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest_asyncio.fixture(scope="session")
-async def seeded() -> dict:
-    from seed.seed_metamob import seed
-
-    return await seed(verbose=False)
+async def seeded(request) -> dict:
+    # Seeding happened in pytest_sessionstart (once for the whole run).
+    return getattr(request.config, "_metamob_seed", {}) or {}
 
 
 @pytest_asyncio.fixture(scope="session")

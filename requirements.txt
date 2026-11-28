@@ -10,3 +10,4 @@ httpx
 python-dotenv
 pytest
 pytest-asyncio
+pytest-xdist

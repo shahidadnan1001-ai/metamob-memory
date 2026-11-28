@@ -14,6 +14,8 @@ from app.connectors import github as gh
 from app.demo_presets import GITHUB_CONNECTOR_ID
 from app.write_path import worker
 
+
+
 SECRET = "test-webhook-secret"
 PAYLOAD = json.loads((Path(__file__).parent.parent / "seed/demo/github_pr_merged.json").read_text())
 
