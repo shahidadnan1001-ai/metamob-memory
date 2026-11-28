@@ -31,7 +31,7 @@ ACQ_TEXT = "Confidential: we are in early talks to acquire Pixel Forge Studio fo
 
 
 async def _cleanup(conn: asyncpg.Connection) -> None:
-    for t in ("approval_queue", "event_queue", "audit_log", "ingest_jobs", "document_chunks", "decisions", "goals"):
+    for t in ("approval_queue", "event_queue", "audit_log", "ingestion_queue", "document_chunks", "decisions", "goals"):
         await conn.execute(f"DELETE FROM {t} WHERE workspace_id = $1", WS)
     await conn.execute("DELETE FROM principals WHERE workspace_id = $1 AND principal_type = 'agent'", WS)
     await conn.execute("DELETE FROM principals WHERE workspace_id = $1", WS)
@@ -115,7 +115,7 @@ async def test_mixed_note_split_route_commit_and_redaction(env, no_llm):
     assert code["status"] == "pending" and code["risk_level"] == "high"
 
     # full result stored in the DB
-    stored = json.loads(await su.fetchval("SELECT result FROM ingest_jobs WHERE id = $1::uuid", out["job_id"]))
+    stored = json.loads(await su.fetchval("SELECT result FROM ingestion_queue WHERE id = $1::uuid", out["job_id"]))
     acq = stored["items"][1]
     assert (acq["scope"], acq["domain"], acq["risk_level"], acq["status"]) == ("global", "acquisitions", "high", "pending")
     aq = await su.fetchrow("SELECT * FROM approval_queue WHERE id = $1::uuid", acq["approval_id"])

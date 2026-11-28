@@ -41,6 +41,24 @@ Tests:
 .venv/bin/python -m pytest -q            # LLM tests auto-skip without ANTHROPIC_API_KEY
 ```
 
+## GitHub connector (code memory stays current automatically)
+
+`POST /v1/webhooks/github` turns merged pull requests into code knowledge for the right game:
+
+1. Verifies GitHub's `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET` (no secret = endpoint disabled).
+2. Accepts only merged PRs from repos listed in `GITHUB_REPO_SCOPES` (e.g. `metamob/lava-lagoon-tycoon=game_a`); ignores duplicate deliveries.
+3. Queues the PR (title, description, stats; changed files and trimmed diffs if `GITHUB_TOKEN` is set) in `ingestion_queue` as the **GitHub Connector** agent (owned by the Head of Engineering, limited to `code`/`tasks` on Game A and B).
+4. The normal write path extracts code notes and rules, detects which existing note they replace, and puts them in the approval queue. The connector is an agent, so a core-team technical owner approves every item (HLD 5).
+
+Real setup: in the repo's GitHub settings → Webhooks, set the payload URL to `https://<host>/v1/webhooks/github`, content type `application/json`, the same secret, and the "Pull requests" event.
+
+Demo without GitHub (sends a correctly signed merged-PR event that moves Game A's price config):
+
+```bash
+.venv/bin/python scripts/simulate_github_merge.py
+# approve the item as head_eng in the portal, then re-ask the Lua contractor's shop-code question
+```
+
 ## Demo identities (password `demo1234`, or use the role switcher)
 
 | Preset | Person | Level |
@@ -57,7 +75,7 @@ Tests:
 Built as written, including the access policy (contractor scopes `['game_a']`; core team has no `finance`/`monetisation` domains). Seed data is arranged accordingly (Game A coding rules and art guidelines are stored under `game_a` scope). Additions needed to make it run:
 
 1. **Write RLS policies** (`003_impl.sql`). FORCE RLS with only the LLD's SELECT policies rejects every INSERT/UPDATE. INSERT/UPDATE policies use the same predicate, so a commit runs under the approving principal's grants and the database double-checks it.
-2. **`ingest_jobs` table** for `POST /v1/ingest → {job_id, status}`.
+2. **`ingestion_queue` table** for `POST /v1/ingest → {job_id, status}`.
 3. **Embeddings.** Anthropic has no embeddings API. Set `EMBEDDING_URL` to a BGE-M3 server (Ollama `/api/embed` or TEI `/embed`); when unset, a deterministic local hashing embedder is used (lexical similarity only) and the conflict threshold defaults to 0.55 instead of 0.85.
 4. **LLM.** Claude (`claude-opus-5-5`) through `app/llm.py`, structured outputs for the classifier/extractor/judge, server-side refusal fallbacks on (`LLM_FALLBACKS=default`).
 5. **Contract artist** seeded as a fifth demo principal so all four access levels in the brief can be shown.

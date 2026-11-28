@@ -4,7 +4,7 @@ Design source of truth: `docs/HLD.txt`, `docs/LLD.txt`. Build the LLD **as writt
 
 - LLM = Claude only, via `app/llm.py` (`complete_json`, `complete_text`, `llm_available`, `LLMError`, `LLMRefusal`, `LLMUnavailable`). Model `claude-opus-5-5`. Never import `anthropic` elsewhere.
 - Embeddings via `app/embeddings.py` (`embed`, `embed_one`, `cosine`, `DIM=1024`). Use `to_pgvector(vec)` + `$n::vector` in SQL.
-- DB: memory tables (`document_chunks`, `game_metrics`, `goals`, `decisions`) are ONLY touched inside `rls_transaction(grants)` / `execute_with_rls(...)`. Non-RLS tables (`principals`, `approval_queue`, `event_queue`, `audit_log`, `ingest_jobs`) use `plain_connection()`. Raw parameterised SQL only — never interpolate user text into SQL.
+- DB: memory tables (`document_chunks`, `game_metrics`, `goals`, `decisions`) are ONLY touched inside `rls_transaction(grants)` / `execute_with_rls(...)`. Non-RLS tables (`principals`, `approval_queue`, `event_queue`, `audit_log`, `ingestion_queue`) use `plain_connection()`. Raw parameterised SQL only — never interpolate user text into SQL.
 - Identity: `app/auth/jwt.py` → FastAPI deps `current_caller` (returns `Caller`) and `require_admin`. `Caller.grants` is an `EffectiveGrants` (already Owner ∩ Agent for agents). `system_grants()` is for write-path internals ONLY.
 - Vocabulary (scopes, domains, roles, presets, risk sets): `app/vocab.py`. Use those exact strings.
 - Foundation files are owned by the foreman. Do NOT edit: `app/config.py app/vocab.py app/db/* app/auth/policy.py app/auth/jwt.py app/llm.py app/embeddings.py app/main.py docker-compose.yml`. If you need a change, describe it in your final report.

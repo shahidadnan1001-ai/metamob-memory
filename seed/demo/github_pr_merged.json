@@ -1,0 +1,19 @@
+{
+  "action": "closed",
+  "number": 142,
+  "repository": {"full_name": "metamob/lava-lagoon-tycoon"},
+  "pull_request": {
+    "number": 142,
+    "title": "Shop: single source of truth for prices (PriceService reads Creator Dashboard)",
+    "merged": true,
+    "merged_at": "2026-11-28T14:05:00Z",
+    "html_url": "https://github.com/metamob/lava-lagoon-tycoon/pull/142",
+    "user": {"login": "tom-lindqvist"},
+    "base": {"ref": "main"},
+    "additions": 186,
+    "deletions": 94,
+    "changed_files": 7,
+    "labels": [{"name": "shop"}, {"name": "breaking-change"}],
+    "body": "## What\nPrices no longer live in ReplicatedStorage/Config/Prices. The new server module ServerStorage/Services/PriceService.lua loads every developer product's real Robux price with MarketplaceService:GetProductInfo at server start (cached 10 min) and the client gets display prices through the GetDisplayPrices RemoteFunction.\n\n## Why\nPrices were edited in two places (Config/Prices and the Creator Dashboard) and drifted twice this month, showing players the wrong price during Weekend Shop Blitz.\n\n## Rules for anyone touching the shop from now on\n- Change a price ONLY in the Creator Dashboard; never add a price table to the codebase.\n- Client code must never require PriceService or read prices from ReplicatedStorage; call GetDisplayPrices.\n- Sale flags for live events stay in ProductCatalog event tags.\n\nReplicatedStorage/Config/Prices is deleted."
+  }
+}

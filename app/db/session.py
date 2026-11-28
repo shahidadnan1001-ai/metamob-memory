@@ -65,7 +65,7 @@ async def rls_transaction(grants: "EffectiveGrants") -> AsyncIterator[asyncpg.Co
 @asynccontextmanager
 async def plain_connection() -> AsyncIterator[asyncpg.Connection]:
     """Connection for tables WITHOUT RLS (principals, approval_queue, event_queue,
-    audit_log, ingest_jobs). Never use it to read memory tables: with FORCE RLS and
+    audit_log, ingestion_queue). Never use it to read memory tables: with FORCE RLS and
     no grants set, they return zero rows anyway (fail closed)."""
     pool = await get_pool()
     async with pool.acquire() as conn:

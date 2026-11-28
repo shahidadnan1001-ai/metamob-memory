@@ -24,4 +24,10 @@ DEMO_PRINCIPALS: dict[str, dict] = {
                     "display_name": "Diego's Lua Coding Agent", "principal_type": "agent",
                     "role": "contract_dev", "is_admin": False,
                     "owner_preset": "contract_lua_dev_a", "agent_preset": "lua_coding_agent"},
+    "github_connector": {"id": "11111111-1111-4111-8111-000000000007", "email": None,
+                         "display_name": "GitHub Connector (merged PRs)", "principal_type": "agent",
+                         "role": "core_team", "is_admin": False,
+                         "owner_preset": "head_eng", "agent_preset": "github_connector"},
 }
+
+GITHUB_CONNECTOR_ID = DEMO_PRINCIPALS["github_connector"]["id"]

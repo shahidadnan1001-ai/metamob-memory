@@ -33,6 +33,11 @@ class Settings:
     reranker_url: str = _env("RERANKER_URL")
     web_origin: str = _env("WEB_ORIGIN", "http://localhost:3000")
     workspace_id: str = "metamob"
+    # GitHub connector: HMAC secret shared with the GitHub webhook (empty = endpoint disabled),
+    # repo -> scope map "owner/repo=game_a,owner/repo2=game_b", optional token to fetch PR file diffs.
+    github_webhook_secret: str = _env("GITHUB_WEBHOOK_SECRET")
+    github_repo_scopes: str = _env("GITHUB_REPO_SCOPES", "metamob/lava-lagoon-tycoon=game_a,metamob/sky-pet-rescue=game_b")
+    github_token: str = _env("GITHUB_TOKEN")
 
 
 settings = Settings()

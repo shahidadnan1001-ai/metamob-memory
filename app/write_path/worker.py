@@ -322,11 +322,11 @@ async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str
 
 # --------------------------------------------------------------------------- job driver
 async def process_job(job_id: str, caller: Caller) -> dict:
-    """Run steps 1-5 for an ingest job; persists status/result in ingest_jobs."""
+    """Run steps 1-5 for an ingest job; persists status/result in ingestion_queue."""
     ws = caller.grants.workspace_id
     async with plain_connection() as conn:
         job = await conn.fetchrow(
-            """UPDATE ingest_jobs SET status = 'processing'
+            """UPDATE ingestion_queue SET status = 'processing'
                 WHERE id = $1::uuid AND workspace_id = $2 AND status = 'queued'
                 RETURNING *""", job_id, ws)
     if job is None:
@@ -348,7 +348,7 @@ async def process_job(job_id: str, caller: Caller) -> dict:
         result = {"items": results, "counts": counts, "source_ref": source_ref}
         async with plain_connection() as conn:
             await conn.execute(
-                """UPDATE ingest_jobs SET status = 'done', result = $2::jsonb, finished_at = now()
+                """UPDATE ingestion_queue SET status = 'done', result = $2::jsonb, finished_at = now()
                     WHERE id = $1::uuid""", job_id, _jsonb(result))
         return {"job_id": job_id, "status": "done", "result": result, "error": None}
     except Exception as e:  # noqa: BLE001 - job must always reach a terminal state
@@ -356,7 +356,7 @@ async def process_job(job_id: str, caller: Caller) -> dict:
         err = f"{type(e).__name__}: {e}"
         async with plain_connection() as conn:
             await conn.execute(
-                """UPDATE ingest_jobs SET status = 'failed', error = $2, finished_at = now()
+                """UPDATE ingestion_queue SET status = 'failed', error = $2, finished_at = now()
                     WHERE id = $1::uuid""", job_id, err[:2000])
         if isinstance(e, LLMUnavailable):
             raise

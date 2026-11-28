@@ -217,7 +217,7 @@ async def _wipe(conn: asyncpg.Connection) -> None:
     await conn.execute("DELETE FROM audit_log WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM event_queue WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM approval_queue WHERE workspace_id=$1", ws)
-    await conn.execute("DELETE FROM ingest_jobs WHERE workspace_id=$1", ws)
+    await conn.execute("DELETE FROM ingestion_queue WHERE workspace_id=$1", ws)
     await conn.execute("UPDATE decisions SET supersedes_id=NULL WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM decisions WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM goals WHERE workspace_id=$1", ws)

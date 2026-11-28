@@ -54,4 +54,7 @@ AGENT_PRESETS: dict[str, dict] = {
     "live_ops_agent": {"allowed_scopes": ["*"], "allowed_domains": ["live_ops", "tasks", "metrics", "goals"]},
     "data_analyst_agent": {"allowed_scopes": ["*"], "allowed_domains": ["metrics", "goals", "finance", "decisions"]},
     "game_design_agent": {"allowed_scopes": ["*"], "allowed_domains": ["playbook", "decisions", "monetisation", "art", "live_ops", "goals"]},
+    # Automated source: merged PRs -> code notes / tasks. It is an agent, so every proposal waits
+    # for the core-team technical owner (HLD 5: "Per-Game Lua Coding Rules & Architecture").
+    "github_connector": {"allowed_scopes": ["game_a", "game_b"], "allowed_domains": ["code", "tasks"]},
 }
