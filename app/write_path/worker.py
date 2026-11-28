@@ -249,14 +249,33 @@ def accept_verdict(verdict: dict, candidates: list[dict]) -> tuple[str | None, s
 
 
 # --------------------------------------------------------------------------- step 4
+# Trusted automated sources. A PR merged into the default branch was already reviewed by a human
+# in GitHub, so the code knowledge extracted from it may auto-commit, but ONLY what that review
+# covered: code notes / tasks for the repo's own game, with nothing confidential-looking. Anything
+# else Claude extracts (another game, decisions, goals, sensitive domains) still waits for a human.
+# `trust` is passed only by trusted connector code (app/connectors/*), never from an HTTP body.
+MERGED_PR_DOMAINS = frozenset({"code", "tasks"})
+
+
+def merged_pr_trusted(item: dict, text: str, trust: dict | None) -> bool:
+    return bool(trust and trust.get("kind") == "merged_pr"
+                and item["target_table"] == "document_chunks"
+                and item["domain"] in MERGED_PR_DOMAINS
+                and item["scope"] == trust.get("scope")
+                and not _CONFIDENTIAL_HINT.search(text))
+
+
 def _jsonb(v: Any) -> str:
     return json.dumps(v, default=str, ensure_ascii=False)
 
 
 async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str | None = None,
                      via: str = "ingest", min_risk: str | None = None, run_conflict: bool = True,
-                     judge_failure: str = "pending", explicit_supersedes: str | None = None) -> dict:
+                     judge_failure: str = "pending", explicit_supersedes: str | None = None,
+                     trust: dict | None = None) -> dict:
     """Steps 2-4 for one normalised item. Returns the per-item result dict.
+
+    trust: set only by trusted connectors (see merged_pr_trusted); lets reviewed sources auto-commit.
 
     judge_failure: "pending" (ingest: fail closed, hold for review) or "ignore" (human
     corrections: commit without supersede when no LLM is configured).
@@ -290,7 +309,10 @@ async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str
 
     is_agent = caller.principal.principal_type != "human"
     in_grants = caller.grants.allows(item["scope"], item["domain"])
-    auto = risk == "low" and not is_agent and in_grants and not hold_reason
+    trusted = merged_pr_trusted(item, text, trust)
+    if trusted:
+        risk = "low"  # reviewed and merged in GitHub; the PR review is the approval
+    auto = risk == "low" and in_grants and not hold_reason and (not is_agent or trusted)
     if risk == "low" and not auto:
         hold_reason = hold_reason or ("agents cannot bypass approval" if is_agent
                                       else "outside submitter grants; held for review")
@@ -298,6 +320,7 @@ async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str
     payload = dict(item)
     payload.update({"supersedes_id": supersedes_id, "source_ref": source_ref, "job_id": job_id,
                     "relation": relation, "judge_reason": reason, "proposed_via": via,
+                    "trusted_source": "merged_pr" if trusted else None,
                     "hold_reason": hold_reason})
     async with plain_connection() as conn:
         async with conn.transaction():
@@ -329,7 +352,7 @@ async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str
 
 
 # --------------------------------------------------------------------------- job driver
-async def process_job(job_id: str, caller: Caller) -> dict:
+async def process_job(job_id: str, caller: Caller, *, trust: dict | None = None) -> dict:
     """Run steps 1-5 for an ingest job; persists status/result in ingestion_queue."""
     ws = caller.grants.workspace_id
     async with plain_connection() as conn:
@@ -349,7 +372,8 @@ async def process_job(job_id: str, caller: Caller) -> dict:
             item = normalise_item(raw if isinstance(raw, dict) else {})
             if not item["decided_at"] and meta.get("meeting_date"):
                 item.setdefault("meeting_date", str(meta["meeting_date"]))
-            results.append(await route_item(caller, item, source_ref=source_ref, job_id=job_id, via="ingest"))
+            results.append(await route_item(caller, item, source_ref=source_ref, job_id=job_id, via="ingest",
+                                            trust=trust))
         counts: dict[str, int] = {}
         for r in results:
             counts[r["status"]] = counts.get(r["status"], 0) + 1

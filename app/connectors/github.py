@@ -10,8 +10,11 @@ POST /v1/webhooks/github
   4. Duplicate deliveries (same X-GitHub-Delivery) are ignored (GitHub redelivers on timeouts).
   5. The PR (title, body, stats, optionally changed files + trimmed patches) is queued in
      ingestion_queue as source "git_pr" under the GitHub Connector agent identity, and the normal
-     write path runs: extract -> conflict-judge -> approval queue. The connector is an agent, so
-     every item waits for a core-team technical owner (it can never auto-commit).
+     write path runs: extract -> conflict-judge -> approval queue.
+  6. A PR merged into the repo's DEFAULT branch was already reviewed in GitHub, so code notes and
+     tasks for the repo's own game auto-commit (worker.merged_pr_trusted). Anything else Claude
+     extracts (another game, decisions, confidential topics) still waits for a human, as do PRs
+     merged into any other branch.
 
 Returns 202 quickly (GitHub's webhook timeout is 10 s); processing continues in the background.
 """
@@ -164,6 +167,10 @@ async def github_webhook(
     if await _already_seen(ws, delivery):
         return _ignored("duplicate delivery", code=200)
 
+    base = (pr.get("base") or {}).get("ref", "")
+    default_branch = (event.get("repository") or {}).get("default_branch") or "main"
+    trust = {"kind": "merged_pr", "scope": scope} if base == default_branch else None
+
     files = await fetch_pr_files(repo, number)
     meta = {
         "delivery_id": delivery, "repo": repo, "scope": scope, "pr_number": number,
@@ -171,10 +178,11 @@ async def github_webhook(
         "author": (pr.get("user") or {}).get("login"),
         "source_ref": f"github:{repo}#{number}",
         "meeting_date": (pr.get("merged_at") or "")[:10] or None,
+        "base_branch": base, "reviewed_merge": trust is not None,
     }
     try:
         out = await ingest.submit_ingest(caller, "git_pr", render_pr(repo, scope, pr, files), meta,
-                                         wait=WAIT_FOR_PROCESSING)
+                                         wait=WAIT_FOR_PROCESSING, trust=trust)
     except LLMUnavailable:
         # 503 makes GitHub mark the delivery failed so it can be redelivered once Claude is configured.
         raise HTTPException(status_code=503, detail="LLM not configured: set ANTHROPIC_API_KEY") from None

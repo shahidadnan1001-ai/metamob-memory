@@ -47,15 +47,16 @@ def _extractor_needs_llm() -> bool:
     return worker.extract_items is worker.llm_extract_items
 
 
-async def _run_background(job_id: str, caller: Caller) -> None:
+async def _run_background(job_id: str, caller: Caller, trust: dict | None = None) -> None:
     try:
-        await worker.process_job(job_id, caller)
+        await worker.process_job(job_id, caller, trust=trust)
     except Exception:  # noqa: BLE001 - already recorded on the job row
         pass
 
 
 async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict | None = None,
-                        *, wait: bool = False) -> dict:
+                        *, wait: bool = False, trust: dict | None = None) -> dict:
+    """`trust` is for trusted connector code only (e.g. merged PRs); the HTTP API never passes it."""
     if source not in SOURCES:
         raise ValueError(f"source must be one of {SOURCES}")
     if not raw_text or not raw_text.strip():
@@ -73,10 +74,10 @@ async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict |
             ws, source, raw_text, json.dumps(meta, default=str), caller.principal.id)
     job_id = str(job_id)
     if wait:
-        out = await worker.process_job(job_id, caller)
+        out = await worker.process_job(job_id, caller, trust=trust)
         return {"job_id": job_id, "status": out["status"], "result": redact_result(out["result"], caller.grants),
                 "error": out.get("error")}
-    task = asyncio.create_task(_run_background(job_id, caller))
+    task = asyncio.create_task(_run_background(job_id, caller, trust))
     _background.add(task)
     task.add_done_callback(_background.discard)
     return {"job_id": job_id, "status": "queued", "result": None}

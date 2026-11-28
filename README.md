@@ -50,7 +50,8 @@ scripts/test.sh     # deterministic tests (~3 s), then Claude tests in parallel 
 1. Verifies GitHub's `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET` (no secret = endpoint disabled).
 2. Accepts only merged PRs from repos listed in `GITHUB_REPO_SCOPES` (e.g. `metamob/lava-lagoon-tycoon=game_a`); ignores duplicate deliveries.
 3. Queues the PR (title, description, stats; changed files and trimmed diffs if `GITHUB_TOKEN` is set) in `ingestion_queue` as the **GitHub Connector** agent (owned by the Head of Engineering, limited to `code`/`tasks` on Game A and B).
-4. The normal write path extracts code notes and rules, detects which existing note they replace, and puts them in the approval queue. The connector is an agent, so a core-team technical owner approves every item (HLD 5).
+4. The normal write path extracts code notes and rules and detects which existing note they replace.
+5. **A PR merged into the default branch was already reviewed in GitHub, so its code notes and tasks for the repo's own game commit automatically** (no second approval). Anything else Claude extracts from the PR (another game, a decision, anything confidential-looking) and PRs merged into other branches still wait for a human. This trust is passed only by the webhook code: nobody can mark their own `/v1/ingest` submission as "already reviewed".
 
 Real setup: in the repo's GitHub settings → Webhooks, set the payload URL to `https://<host>/v1/webhooks/github`, content type `application/json`, the same secret, and the "Pull requests" event.
 
@@ -58,7 +59,7 @@ Demo without GitHub (sends a correctly signed merged-PR event that moves Game A'
 
 ```bash
 .venv/bin/python scripts/simulate_github_merge.py
-# approve the item as head_eng in the portal, then re-ask the Lua contractor's shop-code question
+# the code notes commit automatically; re-ask the Lua contractor how to change a price
 ```
 
 ## Demo identities (password `demo1234`, or use the role switcher)

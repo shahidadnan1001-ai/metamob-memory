@@ -1,7 +1,7 @@
 {
   "action": "closed",
   "number": 142,
-  "repository": {"full_name": "metamob/lava-lagoon-tycoon"},
+  "repository": {"full_name": "metamob/lava-lagoon-tycoon", "default_branch": "main"},
   "pull_request": {
     "number": 142,
     "title": "Shop: single source of truth for prices (PriceService reads Creator Dashboard)",

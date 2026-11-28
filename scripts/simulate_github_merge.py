@@ -36,8 +36,8 @@ def main() -> None:
     print(r.status_code, json.dumps(r.json(), indent=2))
     pr = json.loads(body)["pull_request"]
     print(f"\nSent merged PR #{pr['number']}: {pr['title']}")
-    print("Next: approve the extracted code note in the portal (Ingest & Approvals) as head_eng or the founder,")
-    print("then re-ask the Lua contractor's shop-code question and see the new price rules.")
+    print("Merged into main = already reviewed, so its code notes commit automatically.")
+    print("Re-ask the Lua contractor how to change a price in the Game A shop to see the new rules.")
 
 
 if __name__ == "__main__":
