@@ -15,5 +15,17 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
+  # Optional local embedding server (BGE-M3, 1024-dim) - start with:
+  #   docker compose --profile embeddings up -d && docker exec metamob-ollama ollama pull bge-m3
+  # then set EMBEDDING_URL=http://localhost:11434/api/embed in .env and reseed.
+  ollama:
+    image: ollama/ollama:0.40.15
+    container_name: metamob-ollama
+    profiles: ["embeddings"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - metamob_ollama:/root/.ollama
 volumes:
   metamob_pg:
+  metamob_ollama:

@@ -41,4 +41,5 @@ app.include_router(github_router)
 
 @app.get("/health")
 async def health() -> dict:
-    return {"status": "ok", "llm_configured": llm_available(), "embeddings": settings.embedding_url or "local-hash"}
+    return {"status": "ok", "llm_provider": settings.llm_provider, "llm_model": settings.llm_model,
+            "llm_configured": llm_available(), "embeddings": settings.embedding_url or "local-hash"}

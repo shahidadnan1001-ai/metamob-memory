@@ -15,6 +15,12 @@ def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
 
 
+_PROVIDER = (_env("LLM_PROVIDER", "anthropic") or "anthropic").lower()
+# Per-provider conventions; add an entry when registering a new adapter in app/llm_providers.
+PROVIDER_KEY_ENV: dict[str, str] = {"anthropic": "ANTHROPIC_API_KEY"}
+PROVIDER_DEFAULT_MODEL: dict[str, str] = {"anthropic": "claude-opus-5-5"}
+
+
 @dataclass(frozen=True)
 class Settings:
     database_url: str = _env("DATABASE_URL", "postgresql://postgres:postgres@localhost:5433/metamob")
@@ -23,10 +29,14 @@ class Settings:
     jwt_alg: str = _env("JWT_ALG", "HS256")
     jwt_ttl_minutes: int = int(_env("JWT_TTL_MINUTES", "480"))
     demo_auth: bool = _env("DEMO_AUTH", "true").lower() == "true"
-    llm_model: str = _env("LLM_MODEL", "claude-opus-5-5")
+    # LLM provider adapter (app/llm_providers/). Only "anthropic" is implemented today.
+    llm_provider: str = _PROVIDER
+    # Model id; the default applies to the anthropic adapter. New adapters need LLM_MODEL set.
+    llm_model: str = _env("LLM_MODEL") or PROVIDER_DEFAULT_MODEL.get(_PROVIDER, "")
     llm_base_url: str = _env("LLM_BASE_URL")
-    llm_api_key: str = _env("LLM_API_KEY") or _env("ANTHROPIC_API_KEY")
-    llm_fallbacks: str = _env("LLM_FALLBACKS", "default")
+    # LLM_API_KEY overrides; otherwise the provider's conventional variable.
+    llm_api_key: str = _env("LLM_API_KEY") or _env(PROVIDER_KEY_ENV.get(_PROVIDER, ""))
+    llm_fallbacks: str = _env("LLM_FALLBACKS", "default")  # anthropic adapter: server-side refusal fallbacks
     embedding_url: str = _env("EMBEDDING_URL")
     embedding_model: str = _env("EMBEDDING_MODEL", "bge-m3")
     conflict_threshold: float = float(_env("CONFLICT_THRESHOLD") or ("0.85" if _env("EMBEDDING_URL") else "0.35"))

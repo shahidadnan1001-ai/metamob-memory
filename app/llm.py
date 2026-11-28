@@ -1,15 +1,18 @@
-"""Claude client (the LLD's "Internal LLM Gateway"). All reasoning steps use this module.
+"""Provider-neutral LLM interface (the LLD's "Internal LLM Gateway").
 
-- complete_json: structured output (output_config.format json_schema) -> dict
-- complete_text: grounded prose
-Server-side refusal fallbacks are on by default (LLM_FALLBACKS=default).
+Every reasoning step in the system (intent classifier, answer generator, meeting-note
+extractor, conflict judge) calls ONLY these two functions:
+- complete_json(system, user, schema) -> dict   structured output validated by the provider
+- complete_text(system, user) -> str            grounded prose
+
+The vendor is behind an adapter (app/llm_providers/, Adapter pattern) chosen by LLM_PROVIDER.
+Only the Anthropic (Claude) adapter is implemented; others plug in by subclassing LLMProvider
+and registering it. Nothing outside that package imports a vendor SDK, and access control
+never depends on the model (Postgres RLS + the deterministic policy gate enforce it).
 """
 from __future__ import annotations
 
 import json
-from typing import Any
-
-import anthropic
 
 from app.config import settings
 
@@ -26,50 +29,28 @@ class LLMUnavailable(LLMError):
     pass
 
 
-_client: anthropic.AsyncAnthropic | None = None
+def provider_name() -> str:
+    return settings.llm_provider
 
 
 def llm_available() -> bool:
-    return bool(settings.llm_api_key)
+    return bool(settings.llm_api_key) and bool(settings.llm_model)
 
 
-def _get_client() -> anthropic.AsyncAnthropic:
-    global _client
-    if not llm_available():
-        raise LLMUnavailable("ANTHROPIC_API_KEY (or LLM_API_KEY) is not set")
-    if _client is None:
-        kwargs: dict[str, Any] = {"api_key": settings.llm_api_key, "timeout": 120.0}
-        if settings.llm_base_url:
-            kwargs["base_url"] = settings.llm_base_url
-        _client = anthropic.AsyncAnthropic(**kwargs)
-    return _client
+def _provider():
+    from app.llm_providers import get_provider  # local import: providers import this module's errors
 
-
-async def _create(system: str, user: str, output_config: dict, max_tokens: int):
-    client = _get_client()
-    common = dict(model=settings.llm_model, max_tokens=max_tokens, system=system,
-                  messages=[{"role": "user", "content": user}], output_config=output_config)
-    try:
-        if settings.llm_fallbacks:
-            resp = await client.beta.messages.create(
-                betas=["server-side-fallback-2026-07-01"], fallbacks=settings.llm_fallbacks, **common)
-        else:
-            resp = await client.messages.create(**common)
-    except anthropic.APIConnectionError as e:
-        raise LLMError(f"LLM connection error: {e}") from e
-    except anthropic.APIStatusError as e:
-        raise LLMError(f"LLM API error {e.status_code}: {e.message}") from e
-    if resp.stop_reason == "refusal":
-        raise LLMRefusal("model declined the request")
-    if resp.stop_reason == "max_tokens":
-        raise LLMError("LLM output truncated (max_tokens)")
-    text = "".join(b.text for b in resp.content if b.type == "text")
-    return text
+    if not settings.llm_api_key:
+        raise LLMUnavailable(f"LLM not configured: set the API key for LLM_PROVIDER={settings.llm_provider}")
+    if not settings.llm_model:
+        raise LLMUnavailable(f"LLM not configured: set LLM_MODEL for LLM_PROVIDER={settings.llm_provider}")
+    return get_provider(settings.llm_provider)
 
 
 async def complete_json(system: str, user: str, schema: dict, *, effort: str = "low", max_tokens: int = 4000) -> dict:
-    """`schema` must be a JSON schema object with additionalProperties: false and required."""
-    text = await _create(system, user, {"effort": effort, "format": {"type": "json_schema", "schema": schema}}, max_tokens)
+    """`schema` must be a JSON schema object with additionalProperties: false and every property required
+    (the strictest common denominator across providers)."""
+    text = await _provider().generate(system, user, schema=schema, effort=effort, max_tokens=max_tokens)
     try:
         return json.loads(text)
     except json.JSONDecodeError as e:
@@ -77,4 +58,4 @@ async def complete_json(system: str, user: str, schema: dict, *, effort: str = "
 
 
 async def complete_text(system: str, user: str, *, effort: str = "medium", max_tokens: int = 8000) -> str:
-    return await _create(system, user, {"effort": effort}, max_tokens)
+    return await _provider().generate(system, user, schema=None, effort=effort, max_tokens=max_tokens)
