@@ -71,7 +71,9 @@ async def answer_query(caller: Caller, query: str, *, scope_hint: str | None = N
         goals = await retriever.get_goals(grants, ai.quarter or None)
         metrics = await retriever.get_game_metrics(grants)
         scopes = set(ai.scopes)
-        goals = [g for g in goals if g.get("scope") in scopes]
+        # Company-wide goals belong in any "this quarter's goals" answer. RLS already dropped
+        # them for callers without the 'global' scope, so this adds nothing they can't see.
+        goals = [g for g in goals if g.get("scope") in scopes | {"global"}]
         metrics = [m for m in metrics if m.get("scope") in scopes]
         wanted = _METRIC_DOMAINS & set(ai.domains)
         if wanted:

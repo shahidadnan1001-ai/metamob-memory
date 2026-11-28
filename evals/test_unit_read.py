@@ -47,7 +47,9 @@ def test_gate_contractor_other_game_denied():
     r = gate(CONTRACTOR, Intent(routes=("hybrid",), scopes=("game_b",), domains=("code",)))
     assert r.denied_scopes == ("game_b",)
     assert r.fully_refused
-    assert "Sky Pet Rescue" in r.refusal_text
+    # The refusal must not reveal other games' names to a contractor.
+    assert "other games" in r.refusal_text
+    assert "Sky Pet Rescue" not in r.refusal_text and "Game B" not in r.refusal_text
 
 
 def test_gate_contractor_mixed_partial():

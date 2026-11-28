@@ -95,6 +95,9 @@ Fields per item:
   e.g. "Game A Weekend Shop Blitz schedule" or "Game A Lua remote rate-limit rule".
 
 Rules:
+0. Live-event schedules and changes to them, open tasks and metric notes are document_chunks,
+   never decisions (even when they state a reason). Use "decisions" for business decisions such
+   as pricing, monetisation, roadmap or strategy.
 1. Any confidential paragraph (acquisitions, fundraising, salaries, company strategy, finance /
    revenue figures) MUST be isolated into its own item with that domain and scope "global".
    Never merge confidential content into a non-confidential item.
@@ -136,6 +139,11 @@ def normalise_item(raw: dict) -> dict:
     """Coerce an extracted item into the strict shape; unknown labels fail closed."""
     item = {k: str(raw.get(k) or "").strip() for k in ITEM_FIELDS}
     if item["target_table"] not in TARGET_TABLES:
+        item["target_table"] = "document_chunks"
+    # Routine operational memory (live-event calendar, open tasks, metrics notes) is always a
+    # document chunk, never a decision/goal row, so schedule changes supersede the calendar
+    # entry they update and auto-approve as the HLD/LLD require. Deterministic, not prompt-only.
+    if item["domain"] in LOW_RISK_DOMAINS:
         item["target_table"] = "document_chunks"
     if item["scope"] not in SCOPES:
         item["scope"] = "global"

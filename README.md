@@ -76,7 +76,7 @@ Built as written, including the access policy (contractor scopes `['game_a']`; c
 
 1. **Write RLS policies** (`003_impl.sql`). FORCE RLS with only the LLD's SELECT policies rejects every INSERT/UPDATE. INSERT/UPDATE policies use the same predicate, so a commit runs under the approving principal's grants and the database double-checks it.
 2. **`ingestion_queue` table** for `POST /v1/ingest → {job_id, status}`.
-3. **Embeddings.** Anthropic has no embeddings API. Set `EMBEDDING_URL` to a BGE-M3 server (Ollama `/api/embed` or TEI `/embed`); when unset, a deterministic local hashing embedder is used (lexical similarity only) and the conflict threshold defaults to 0.55 instead of 0.85.
+3. **Embeddings.** Anthropic has no embeddings API. Set `EMBEDDING_URL` to a BGE-M3 server (Ollama `/api/embed` or TEI `/embed`); when unset, a deterministic local hashing embedder is used (lexical similarity only) and the conflict threshold defaults to 0.35 instead of 0.85 (a wider net; Claude's conflict judge makes the final call).
 4. **LLM.** Claude (`claude-opus-5-5`) through `app/llm.py`, structured outputs for the classifier/extractor/judge, server-side refusal fallbacks on (`LLM_FALLBACKS=default`).
 5. **Contract artist** seeded as a fifth demo principal so all four access levels in the brief can be shown.
 6. **Ingestion result redaction.** The submitter only sees extracted items inside their own grants; restricted items show as "routed to restricted review".

@@ -29,7 +29,7 @@ class Settings:
     llm_fallbacks: str = _env("LLM_FALLBACKS", "default")
     embedding_url: str = _env("EMBEDDING_URL")
     embedding_model: str = _env("EMBEDDING_MODEL", "bge-m3")
-    conflict_threshold: float = float(_env("CONFLICT_THRESHOLD") or ("0.85" if _env("EMBEDDING_URL") else "0.55"))
+    conflict_threshold: float = float(_env("CONFLICT_THRESHOLD") or ("0.85" if _env("EMBEDDING_URL") else "0.35"))
     reranker_url: str = _env("RERANKER_URL")
     web_origin: str = _env("WEB_ORIGIN", "http://localhost:3000")
     workspace_id: str = "metamob"

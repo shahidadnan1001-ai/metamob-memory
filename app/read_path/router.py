@@ -67,6 +67,10 @@ Shop code, Lua, scripts, coding rules, PRs -> code. Events, live events, event c
 Goals, targets, OKRs -> goals. DAU, retention, conversion, how a game is doing -> metrics.
 Raising money, investors -> fundraising. Pay, salary, compensation -> salaries. Brand, art style, asset specs -> art.
 "Why did we decide / change X" -> decisions (plus the domain of X).
+Getting ready to work on a game's code ("I start tomorrow", "what should I know before I change X") -> code AND
+live_ops (upcoming events and code freezes) AND tasks (open work), scoped to that game.
+Questions about code, even shop or purchase code, are code, not monetisation, unless they ask about prices or
+pricing decisions.
 
 Scopes: game_a = Game A = Lava Lagoon Tycoon; game_b = Game B = Sky Pet Rescue; global = company-wide matters.
 Only use "global" when the question is explicitly about the whole company; if the question names no game and is not
@@ -140,9 +144,9 @@ def gate(grants: EffectiveGrants, intent: Intent) -> GateResult:
     denied_scopes = tuple(s for s in intent.scopes if not grants.allows_scope(s))
 
     labels: list[str] = [DOMAINS[d] for d in denied_domains]
-    other_games = [GAME_NAMES[s] for s in denied_scopes if s in GAME_NAMES]
-    if other_games:
-        labels.append("other games' information (" + ", ".join(other_games) + ")")
+    # Never name the denied games: a contractor must not learn other games' names from a refusal.
+    if any(s in GAME_NAMES for s in denied_scopes):
+        labels.append("other games' information")
     if "global" in denied_scopes:
         labels.append("company-wide information")
 
