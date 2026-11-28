@@ -1,0 +1,11 @@
+# Secrets and local environments never go into an image (compose passes .env at runtime).
+.env
+.env.*
+!.env.example
+.venv/
+.git/
+**/__pycache__/
+.pytest_cache/
+web/
+docs/
+*.pyc

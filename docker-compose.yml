@@ -1,3 +1,30 @@
+# The whole system:   docker compose up -d --build
+# Demo data (once, or to reset):   docker compose run --rm seed
+#
+# Start order: db + ollama -> ollama-init (pulls BGE-M3 once) + migrate -> api, workers, mcp -> web.
+# Ports bind to 127.0.0.1 only (reachable from this machine, not the network).
+# Secrets come from .env at runtime (never baked into images); hostnames below override the
+# localhost values .env uses for running things outside Docker.
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://postgres:postgres@db:5432/metamob
+  APP_DATABASE_URL: postgresql://metamob_app:metamob_app_pw@db:5432/metamob
+  EMBEDDING_URL: http://ollama:11434/api/embed
+
+x-app: &app
+  build: .
+  image: metamob-memory-app
+  env_file: .env
+  environment: *app-env
+  restart: unless-stopped
+  depends_on: &app-deps
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+    ollama-init:
+      condition: service_completed_successfully
+
 services:
   db:
     image: pgvector/pgvector:pg17
@@ -7,7 +34,7 @@ services:
       POSTGRES_PASSWORD: postgres
       POSTGRES_DB: metamob
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5433:5432"
     volumes:
       - metamob_pg:/var/lib/postgresql/data
     healthcheck:
@@ -15,17 +42,97 @@ services:
       interval: 2s
       timeout: 3s
       retries: 30
-  # Optional local embedding server (BGE-M3, 1024-dim) - start with:
-  #   docker compose --profile embeddings up -d && docker exec metamob-ollama ollama pull bge-m3
-  # then set EMBEDDING_URL=http://localhost:11434/api/embed in .env and reseed.
+    restart: unless-stopped
+
+  # Local BGE-M3 embeddings (1024-dim). Documents never leave the machine.
   ollama:
     image: ollama/ollama:0.40.15
     container_name: metamob-ollama
-    profiles: ["embeddings"]
     ports:
-      - "11434:11434"
+      - "127.0.0.1:11434:11434"
     volumes:
       - metamob_ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    restart: unless-stopped
+
+  # Runs once at start-up, then exits: downloads BGE-M3 into the volume (skipped if already there).
+  ollama-init:
+    image: ollama/ollama:0.40.15
+    container_name: metamob-ollama-init
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["ollama", "pull", "bge-m3"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    restart: "no"
+
+  # Runs once at start-up, then exits: applies any new SQL migrations.
+  migrate:
+    <<: *app
+    container_name: metamob-migrate
+    command: ["python", "-m", "app.db.migrate"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *app
+    container_name: metamob-api
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=5)"]
+      interval: 5s
+      timeout: 6s
+      retries: 30
+
+  # Inbox consumer + outbox dispatcher. Scale with: docker compose up -d --scale workers=3
+  workers:
+    <<: *app
+    command: ["python", "-m", "app.workers"]
+
+  # MCP server for AI agents (Bearer agent JWT): http://localhost:8001/mcp
+  mcp:
+    <<: *app
+    container_name: metamob-mcp
+    command: ["python", "-m", "app.mcp_server"]
+    environment:
+      <<: *app-env
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8001"
+    ports:
+      - "127.0.0.1:8001:8001"
+
+  web:
+    build:
+      context: ./web
+      args:
+        API_BASE_URL: http://api:8000
+    image: metamob-memory-web
+    container_name: metamob-web
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Run on demand to load or reset the fictional MetaMob demo data:
+  #   docker compose run --rm seed
+  seed:
+    <<: *app
+    container_name: metamob-seed
+    command: ["python", "-m", "seed.seed_metamob"]
+    restart: "no"
+    profiles: ["seed"]
+
 volumes:
   metamob_pg:
   metamob_ollama:
