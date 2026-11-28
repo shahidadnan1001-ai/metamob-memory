@@ -9,7 +9,7 @@ POST /v1/webhooks/github
      never guessed.
   4. Duplicate deliveries (same X-GitHub-Delivery) are ignored (GitHub redelivers on timeouts).
   5. The PR (title, body, stats, optionally changed files + trimmed patches) is queued in
-     ingestion_queue as source "git_pr" under the GitHub Connector agent identity, and the normal
+     inbox_events as source "git_pr" under the GitHub Connector agent identity, and the normal
      write path runs: extract -> conflict-judge -> approval queue.
   6. A PR merged into the repo's DEFAULT branch was already reviewed in GitHub, so code notes and
      tasks for the repo's own game auto-commit (worker.merged_pr_trusted). Anything else Claude
@@ -114,7 +114,7 @@ def render_pr(repo: str, scope: str, pr: dict, files: list[dict]) -> str:
 async def _already_seen(workspace_id: str, delivery_id: str) -> bool:
     async with plain_connection() as conn:
         return bool(await conn.fetchval(
-            """SELECT 1 FROM ingestion_queue
+            """SELECT 1 FROM inbox_events
                 WHERE workspace_id = $1 AND source = 'git_pr' AND meta->>'delivery_id' = $2 LIMIT 1""",
             workspace_id, delivery_id))
 

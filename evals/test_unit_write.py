@@ -33,7 +33,7 @@ ACQ_TEXT = "Confidential: we are in early talks to acquire Pixel Forge Studio fo
 
 
 async def _cleanup(conn: asyncpg.Connection) -> None:
-    for t in ("approval_queue", "event_queue", "audit_log", "ingestion_queue", "document_chunks", "decisions", "goals"):
+    for t in ("approval_queue", "outbox_events", "audit_log", "inbox_events", "document_chunks", "decisions", "goals"):
         await conn.execute(f"DELETE FROM {t} WHERE workspace_id = $1", WS)
     await conn.execute("DELETE FROM principals WHERE workspace_id = $1 AND principal_type = 'agent'", WS)
     await conn.execute("DELETE FROM principals WHERE workspace_id = $1", WS)
@@ -117,7 +117,7 @@ async def test_mixed_note_split_route_commit_and_redaction(env, no_llm):
     assert code["status"] == "pending" and code["risk_level"] == "high"
 
     # full result stored in the DB
-    stored = json.loads(await su.fetchval("SELECT result FROM ingestion_queue WHERE id = $1::uuid", out["job_id"]))
+    stored = json.loads(await su.fetchval("SELECT result FROM inbox_events WHERE id = $1::uuid", out["job_id"]))
     acq = stored["items"][1]
     assert (acq["scope"], acq["domain"], acq["risk_level"], acq["status"]) == ("global", "acquisitions", "high", "pending")
     aq = await su.fetchrow("SELECT * FROM approval_queue WHERE id = $1::uuid", acq["approval_id"])
@@ -132,7 +132,7 @@ async def test_mixed_note_split_route_commit_and_redaction(env, no_llm):
     assert str(new["supersedes_id"]) == env["old_chunk"] and new["embedding"] is not None
     live_aq = await su.fetchrow("SELECT * FROM approval_queue WHERE id = $1::uuid", live["approval_id"])
     assert live_aq["status"] == "approved" and live_aq["reviewed_by"] is None
-    evs = await su.fetch("SELECT event_type, payload FROM event_queue WHERE workspace_id = $1 ORDER BY id", WS)
+    evs = await su.fetch("SELECT event_type, payload FROM outbox_events WHERE workspace_id = $1 ORDER BY id", WS)
     types = [e["event_type"] for e in evs]
     assert "memory.committed" in types and "memory.superseded" in types
     assert await su.fetchval("SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'write_auto_approved'", WS) == 1

@@ -71,12 +71,12 @@ async def cleanup(superuser):
     appr = [r["id"] for r in await superuser.fetch(
         "SELECT id FROM approval_queue WHERE proposed_by = $1::uuid", GITHUB_CONNECTOR_ID)]
     jobs = [r["id"] for r in await superuser.fetch(
-        "SELECT id FROM ingestion_queue WHERE submitted_by = $1::uuid", GITHUB_CONNECTOR_ID)]
+        "SELECT id FROM inbox_events WHERE submitted_by = $1::uuid", GITHUB_CONNECTOR_ID)]
     committed = [r["cid"] for r in await superuser.fetch(
-        """SELECT (payload->>'id')::uuid AS cid FROM event_queue
+        """SELECT (payload->>'id')::uuid AS cid FROM outbox_events
             WHERE event_type = 'memory.committed' AND payload->>'approval_id' = ANY($1::text[])""",
         [str(a) for a in appr])]
-    await superuser.execute("DELETE FROM event_queue WHERE payload->>'approval_id' = ANY($1::text[])",
+    await superuser.execute("DELETE FROM outbox_events WHERE payload->>'approval_id' = ANY($1::text[])",
                             [str(a) for a in appr])
     await superuser.execute("DELETE FROM audit_log WHERE principal_id = $1::uuid OR returned_ids && $2::uuid[]"
                             " OR returned_ids && $3::uuid[]", GITHUB_CONNECTOR_ID, appr, committed)
@@ -84,7 +84,7 @@ async def cleanup(superuser):
         await superuser.execute("DELETE FROM document_chunks WHERE id = ANY($1::uuid[])", committed)
     await superuser.execute("DELETE FROM approval_queue WHERE proposed_by = $1::uuid", GITHUB_CONNECTOR_ID)
     if jobs:
-        await superuser.execute("DELETE FROM ingestion_queue WHERE id = ANY($1::uuid[])", jobs)
+        await superuser.execute("DELETE FROM inbox_events WHERE id = ANY($1::uuid[])", jobs)
 
 
 async def _post(client, payload: dict, delivery: str | None = None):
@@ -137,7 +137,7 @@ async def test_merged_pr_code_note_auto_commits(client, configured, cleanup, sup
     assert configured.seen[0]["source"] == "git_pr" and configured.seen[0]["meta"]["scope"] == "game_a"
     assert "PriceService" in configured.seen[0]["raw_text"]
 
-    job = await superuser.fetchrow("SELECT * FROM ingestion_queue WHERE id = $1::uuid", r.json()["job_id"])
+    job = await superuser.fetchrow("SELECT * FROM inbox_events WHERE id = $1::uuid", r.json()["job_id"])
     assert job["status"] == "done" and str(job["submitted_by"]) == GITHUB_CONNECTOR_ID
 
     # Reviewed + merged into main: the code note committed without a second approval.

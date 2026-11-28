@@ -20,7 +20,7 @@ CREATE POLICY rls_decisions_insert ON decisions       FOR INSERT TO metamob_app 
 CREATE POLICY rls_decisions_update ON decisions       FOR UPDATE TO metamob_app USING (app_row_allowed(workspace_id, scope, domain)) WITH CHECK (app_row_allowed(workspace_id, scope, domain));
 
 -- 2) Ingestion job tracking for POST /v1/ingest -> {job_id, status}.
-CREATE TABLE ingestion_queue (
+CREATE TABLE inbox_events (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     workspace_id  TEXT NOT NULL DEFAULT 'metamob',
     source        TEXT NOT NULL,
@@ -33,7 +33,7 @@ CREATE TABLE ingestion_queue (
     created_at    TIMESTAMPTZ DEFAULT now(),
     finished_at   TIMESTAMPTZ
 );
-GRANT SELECT, INSERT, UPDATE ON ingestion_queue TO metamob_app;
+GRANT SELECT, INSERT, UPDATE ON inbox_events TO metamob_app;
 
 -- 3) Least privilege: the app role never deletes, and audit_log is append-only.
 REVOKE UPDATE ON audit_log FROM metamob_app;

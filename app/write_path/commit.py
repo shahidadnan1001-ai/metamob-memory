@@ -2,10 +2,10 @@
 
 ONE transaction under `rls_transaction(committer_grants)`:
   insert new active row -> mark superseded row -> approval_queue approved ->
-  event_queue memory.committed (+ memory.superseded) -> audit_log write_approved.
+  outbox_events memory.committed (+ memory.superseded) -> audit_log write_approved.
 The committer's grants are applied with SET LOCAL, so for human approvals RLS re-checks the
 reviewer's own scope/domain on the INSERT/UPDATE (defence in depth). Auto-approvals use
-system_grants(workspace_id). approval_queue / event_queue / audit_log are not RLS tables but
+system_grants(workspace_id). approval_queue / outbox_events / audit_log are not RLS tables but
 are written on the SAME connection so everything commits or rolls back together.
 """
 from __future__ import annotations
@@ -153,11 +153,11 @@ async def commit_item(workspace_id: str, approval_row: Any, committer_grants: Ef
             approval_id, reviewer_id)
         base = {"table": table, "scope": scope, "domain": domain, "title": title, "approval_id": approval_id}
         event_ids = [await conn.fetchval(
-            "INSERT INTO event_queue (workspace_id, event_type, payload) VALUES ($1, 'memory.committed', $2::jsonb) RETURNING id",
+            "INSERT INTO outbox_events (workspace_id, event_type, payload) VALUES ($1, 'memory.committed', $2::jsonb) RETURNING id",
             workspace_id, json.dumps({**base, "id": str(new_id), "supersedes_id": superseded_id}))]
         if superseded_id:
             event_ids.append(await conn.fetchval(
-                "INSERT INTO event_queue (workspace_id, event_type, payload) VALUES ($1, 'memory.superseded', $2::jsonb) RETURNING id",
+                "INSERT INTO outbox_events (workspace_id, event_type, payload) VALUES ($1, 'memory.superseded', $2::jsonb) RETURNING id",
                 workspace_id, json.dumps({**base, "id": superseded_id, "superseded_by": str(new_id)})))
         actor = committer_grants.principal_id
         await conn.execute(

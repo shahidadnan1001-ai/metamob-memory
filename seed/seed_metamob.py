@@ -215,9 +215,9 @@ def _ts(s: str) -> datetime:
 async def _wipe(conn: asyncpg.Connection) -> None:
     ws = WORKSPACE
     await conn.execute("DELETE FROM audit_log WHERE workspace_id=$1", ws)
-    await conn.execute("DELETE FROM event_queue WHERE workspace_id=$1", ws)
+    await conn.execute("DELETE FROM outbox_events WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM approval_queue WHERE workspace_id=$1", ws)
-    await conn.execute("DELETE FROM ingestion_queue WHERE workspace_id=$1", ws)
+    await conn.execute("DELETE FROM inbox_events WHERE workspace_id=$1", ws)
     await conn.execute("UPDATE decisions SET supersedes_id=NULL WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM decisions WHERE workspace_id=$1", ws)
     await conn.execute("DELETE FROM goals WHERE workspace_id=$1", ws)
@@ -316,7 +316,7 @@ async def seed(database_url: str | None = None, *, verbose: bool = True) -> dict
             n_goals, n_metrics, n_decisions = await _insert_structured(conn)
             # Bump memory_version so read-path caches keyed on it are invalidated.
             await conn.execute(
-                "INSERT INTO event_queue (workspace_id, event_type, payload, processed_at) VALUES ($1,'memory.seeded',$2::jsonb, now())",
+                "INSERT INTO outbox_events (workspace_id, event_type, payload, processed_at) VALUES ($1,'memory.seeded',$2::jsonb, now())",
                 WORKSPACE, json.dumps({"source": "seed", "chunks": len(chunks)}))
     finally:
         await conn.close()

@@ -102,7 +102,7 @@ CREATE TABLE approval_queue (
     created_at      TIMESTAMPTZ DEFAULT now()
 );
 
-CREATE TABLE event_queue (
+CREATE TABLE outbox_events (
     id              BIGSERIAL PRIMARY KEY,
     workspace_id    TEXT NOT NULL DEFAULT 'metamob',
     event_type      TEXT NOT NULL,

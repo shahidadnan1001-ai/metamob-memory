@@ -126,7 +126,7 @@ _cache: dict[str, tuple[float, dict]] = {}
 async def memory_version(workspace_id: str) -> int:
     async with plain_connection() as conn:
         return int(await conn.fetchval(
-            "SELECT coalesce(max(id), 0) FROM event_queue WHERE workspace_id = $1", workspace_id))
+            "SELECT coalesce(max(id), 0) FROM outbox_events WHERE workspace_id = $1", workspace_id))
 
 
 def _normalize(query: str) -> str:

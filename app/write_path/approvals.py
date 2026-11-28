@@ -172,8 +172,8 @@ async def propose_update(caller: Caller, target_table: str, scope: str, domain: 
 
 
 async def memory_version(workspace_id: str | None = None) -> int:
-    """max(event_queue.id) for the workspace, or 0. The read path uses it in cache keys."""
+    """max(outbox_events.id) for the workspace, or 0. The read path uses it in cache keys."""
     async with plain_connection() as conn:
-        v = await conn.fetchval("SELECT max(id) FROM event_queue WHERE workspace_id = $1",
+        v = await conn.fetchval("SELECT max(id) FROM outbox_events WHERE workspace_id = $1",
                                 workspace_id or settings.workspace_id)
     return int(v or 0)

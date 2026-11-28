@@ -1,7 +1,7 @@
 """POST /v1/ingest service layer (LLD section 6, HLD 3.2 step 1).
 
-Creates an ingestion_queue row (status 'queued') and runs the worker inline (wait=True) or as a
-background asyncio task. The FULL result is stored in ingestion_queue.result; responses to a
+Creates an inbox_events row (status 'queued') and runs the worker inline (wait=True) or as a
+background asyncio task. The FULL result is stored in inbox_events.result; responses to a
 caller are redacted with `redact_result` so a submitter never learns the content of items
 routed outside their grants (e.g. an acquisition paragraph in a Game A meeting note).
 """
@@ -69,7 +69,7 @@ async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict |
     ws = caller.grants.workspace_id
     async with plain_connection() as conn:
         job_id = await conn.fetchval(
-            """INSERT INTO ingestion_queue (workspace_id, source, raw_text, meta, submitted_by, status)
+            """INSERT INTO inbox_events (workspace_id, source, raw_text, meta, submitted_by, status)
                VALUES ($1, $2, $3, $4::jsonb, $5::uuid, 'queued') RETURNING id""",
             ws, source, raw_text, json.dumps(meta, default=str), caller.principal.id)
     job_id = str(job_id)
@@ -91,7 +91,7 @@ async def get_job(caller: Caller, job_id: str) -> dict:
         raise LookupError("job not found") from None
     async with plain_connection() as conn:
         r = await conn.fetchrow(
-            "SELECT * FROM ingestion_queue WHERE id = $1::uuid AND workspace_id = $2",
+            "SELECT * FROM inbox_events WHERE id = $1::uuid AND workspace_id = $2",
             str(job_id), caller.grants.workspace_id)
     if r is None:
         raise LookupError("job not found")

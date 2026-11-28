@@ -81,12 +81,12 @@ async def post_proposal(body: ProposalBody, caller: Caller = Depends(current_cal
 
 
 async def list_events(caller: Caller, limit: int = 20) -> list[dict]:
-    """Recent event_queue rows whose payload scope/domain the caller's grants allow."""
+    """Recent outbox_events rows whose payload scope/domain the caller's grants allow."""
     g = caller.grants
     all_s, all_d = "*" in g.scopes, "*" in g.domains
     async with plain_connection() as conn:
         rows = await conn.fetch(
-            """SELECT id, event_type, payload, processed_at, created_at FROM event_queue
+            """SELECT id, event_type, payload, processed_at, created_at FROM outbox_events
                 WHERE workspace_id = $1
                   AND ($2 OR payload->>'scope' = ANY($3::text[]))
                   AND ($4 OR payload->>'domain' = ANY($5::text[]))
