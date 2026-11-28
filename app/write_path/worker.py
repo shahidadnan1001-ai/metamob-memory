@@ -20,7 +20,7 @@ from app import embeddings
 from app.auth.policy import Caller, system_grants
 from app.config import settings
 from app.db.session import plain_connection, rls_transaction, to_pgvector
-from app.llm import LLMError, LLMUnavailable, complete_json
+from app.llm import LLMError, LLMRefusal, LLMUnavailable, complete_json
 from app.vocab import DOMAINS, FOUNDER_APPROVAL_DOMAINS, LOW_RISK_DOMAINS, SCOPES
 
 log = logging.getLogger(__name__)
@@ -352,47 +352,114 @@ async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str
 
 
 # --------------------------------------------------------------------------- job driver
-async def process_job(job_id: str, caller: Caller, *, trust: dict | None = None) -> dict:
-    """Run steps 1-5 for an ingest job; persists status/result in inbox_events."""
-    ws = caller.grants.workspace_id
+# Used by BOTH the inbox worker (app/workers/inbox.py) and ?wait=true requests, so the claim,
+# processing and retry rules are identical however a job is run.
+_CLAIM_COLS = "id, workspace_id, source, raw_text, meta, submitted_by, status, trust, attempts"
+
+
+def is_transient(e: Exception) -> bool:
+    """Worth retrying: the model/embedding service was down, rate-limited or timed out.
+    A refusal, bad input or a bug won't succeed on retry, so those fail immediately."""
+    from app.embeddings import EmbeddingUnavailable
+
+    if isinstance(e, LLMRefusal):
+        return False
+    return isinstance(e, (LLMError, EmbeddingUnavailable, ConnectionError, TimeoutError))
+
+
+def retry_delay_seconds(attempts: int) -> int:
+    return min(600, 15 * 2 ** max(0, attempts - 1))  # 15s, 30s, 60s, ... capped at 10 min
+
+
+async def claim_job(job_id: str, workspace_id: str):
+    """Claim one specific queued job (the ?wait=true path)."""
     async with plain_connection() as conn:
-        job = await conn.fetchrow(
-            """UPDATE inbox_events SET status = 'processing'
-                WHERE id = $1::uuid AND workspace_id = $2 AND status = 'queued'
-                RETURNING *""", job_id, ws)
-    if job is None:
-        raise LookupError(f"ingest job {job_id} not found or not queued")
+        return await conn.fetchrow(
+            f"""UPDATE inbox_events SET status = 'processing', claimed_at = now(), attempts = attempts + 1
+                 WHERE id = $1::uuid AND workspace_id = $2 AND status = 'queued'
+             RETURNING {_CLAIM_COLS}""", job_id, workspace_id)
+
+
+async def claim_next(workspace_id: str | None = None):
+    """Claim the oldest ready job. SKIP LOCKED lets any number of workers run without taking the
+    same row; a 'processing' row whose worker died (claimed_at too old) is taken over."""
+    async with plain_connection() as conn:
+        return await conn.fetchrow(
+            f"""UPDATE inbox_events SET status = 'processing', claimed_at = now(), attempts = attempts + 1
+                 WHERE id = (
+                     SELECT id FROM inbox_events
+                      WHERE ($1::text IS NULL OR workspace_id = $1)
+                        AND ((status = 'queued' AND next_attempt_at <= now())
+                          OR (status = 'processing' AND claimed_at < now() - make_interval(secs => $2)))
+                      ORDER BY created_at
+                      FOR UPDATE SKIP LOCKED
+                      LIMIT 1)
+             RETURNING {_CLAIM_COLS}""", workspace_id, float(settings.inbox_stale_seconds))
+
+
+async def _run_steps(job, caller: Caller, trust: dict | None) -> dict:
+    job_id = str(job["id"])
     meta = job["meta"]
     meta = json.loads(meta) if isinstance(meta, str) else (meta or {})
     source_ref = str(meta.get("source_ref") or f"{job['source']}:{job_id}")
+    raw_items = await extract_items(job["raw_text"], job["source"], meta)
+    results = []
+    for raw in raw_items:
+        item = normalise_item(raw if isinstance(raw, dict) else {})
+        if not item["decided_at"] and meta.get("meeting_date"):
+            item.setdefault("meeting_date", str(meta["meeting_date"]))
+        results.append(await route_item(caller, item, source_ref=source_ref, job_id=job_id, via="ingest",
+                                        trust=trust))
+    counts: dict[str, int] = {}
+    for r in results:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+    return {"items": results, "counts": counts, "source_ref": source_ref}
+
+
+async def execute_claimed(job, caller: Caller | None = None) -> dict:
+    """Run steps 1-5 for a claimed job and record the outcome. The caller is the submitter,
+    resolved LIVE (revoked or expired access => the job fails, nothing is written for them)."""
+    from app.auth.policy import AccessError, resolve_caller
+
+    job_id = str(job["id"])
+    trust = job["trust"]
+    trust = json.loads(trust) if isinstance(trust, str) else trust
     try:
-        raw_items = await extract_items(job["raw_text"], job["source"], meta)
-        results = []
-        for raw in raw_items:
-            item = normalise_item(raw if isinstance(raw, dict) else {})
-            if not item["decided_at"] and meta.get("meeting_date"):
-                item.setdefault("meeting_date", str(meta["meeting_date"]))
-            results.append(await route_item(caller, item, source_ref=source_ref, job_id=job_id, via="ingest",
-                                            trust=trust))
-        counts: dict[str, int] = {}
-        for r in results:
-            counts[r["status"]] = counts.get(r["status"], 0) + 1
-        result = {"items": results, "counts": counts, "source_ref": source_ref}
+        if caller is None:
+            caller = await resolve_caller(str(job["submitted_by"]), job["workspace_id"])
+        result = await _run_steps(job, caller, trust)
+    except Exception as e:  # noqa: BLE001 - every job must reach a recorded state
+        err = f"{type(e).__name__}: {e}"[:2000]
+        retry = (not isinstance(e, AccessError)) and is_transient(e) and job["attempts"] < settings.inbox_max_attempts
         async with plain_connection() as conn:
-            await conn.execute(
-                """UPDATE inbox_events SET status = 'done', result = $2::jsonb, finished_at = now()
-                    WHERE id = $1::uuid""", job_id, _jsonb(result))
-        return {"job_id": job_id, "status": "done", "result": result, "error": None}
-    except Exception as e:  # noqa: BLE001 - job must always reach a terminal state
-        log.exception("ingest job %s failed", job_id)
-        err = f"{type(e).__name__}: {e}"
-        async with plain_connection() as conn:
+            if retry:
+                delay = retry_delay_seconds(job["attempts"])
+                await conn.execute(
+                    """UPDATE inbox_events SET status = 'queued', error = $2, claimed_at = NULL,
+                              next_attempt_at = now() + make_interval(secs => $3)
+                        WHERE id = $1::uuid""", job_id, err, float(delay))
+                log.warning("inbox job %s attempt %s failed, retrying in %ss: %s", job_id, job["attempts"], delay, err)
+                return {"job_id": job_id, "status": "queued", "result": None, "error": err, "retry_in": delay}
             await conn.execute(
                 """UPDATE inbox_events SET status = 'failed', error = $2, finished_at = now()
-                    WHERE id = $1::uuid""", job_id, err[:2000])
+                    WHERE id = $1::uuid""", job_id, err)
+        log.error("inbox job %s failed permanently: %s", job_id, err)
         if isinstance(e, LLMUnavailable):
             raise
         return {"job_id": job_id, "status": "failed", "result": None, "error": err}
+    async with plain_connection() as conn:
+        await conn.execute(
+            """UPDATE inbox_events SET status = 'done', result = $2::jsonb, error = NULL, finished_at = now()
+                WHERE id = $1::uuid""", job_id, _jsonb(result))
+    return {"job_id": job_id, "status": "done", "result": result, "error": None}
+
+
+async def process_job(job_id: str, caller: Caller) -> dict:
+    """?wait=true: claim this job and process it in the request, with the worker's own rules."""
+    job = await claim_job(job_id, caller.grants.workspace_id)
+    if job is None:
+        raise LookupError(f"ingest job {job_id} not found or not queued")
+    return await execute_claimed(job, caller)
 
 
 def now_utc() -> datetime:

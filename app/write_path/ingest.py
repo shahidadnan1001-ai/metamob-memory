@@ -1,13 +1,12 @@
 """POST /v1/ingest service layer (LLD section 6, HLD 3.2 step 1).
 
-Creates an inbox_events row (status 'queued') and runs the worker inline (wait=True) or as a
-background asyncio task. The FULL result is stored in inbox_events.result; responses to a
+Creates an inbox_events row (status 'queued'). The inbox worker (app/workers/inbox.py,
+`python -m app.workers`) consumes it; wait=True processes it in the request with the same rules. The FULL result is stored in inbox_events.result; responses to a
 caller are redacted with `redact_result` so a submitter never learns the content of items
 routed outside their grants (e.g. an acquisition paragraph in a Game A meeting note).
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 from typing import Any
@@ -21,7 +20,6 @@ SOURCES = ("meeting_note", "git_pr", "manual")
 MAX_RAW_TEXT = 200_000
 REDACTED_ITEM = {"redacted": True, "status": "pending", "note": "routed to restricted review"}
 
-_background: set[asyncio.Task] = set()
 
 
 def redact_result(result: dict | None, grants) -> dict | None:
@@ -47,13 +45,6 @@ def _extractor_needs_llm() -> bool:
     return worker.extract_items is worker.llm_extract_items
 
 
-async def _run_background(job_id: str, caller: Caller, trust: dict | None = None) -> None:
-    try:
-        await worker.process_job(job_id, caller, trust=trust)
-    except Exception:  # noqa: BLE001 - already recorded on the job row
-        pass
-
-
 async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict | None = None,
                         *, wait: bool = False, trust: dict | None = None) -> dict:
     """`trust` is for trusted connector code only (e.g. merged PRs); the HTTP API never passes it."""
@@ -69,17 +60,16 @@ async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict |
     ws = caller.grants.workspace_id
     async with plain_connection() as conn:
         job_id = await conn.fetchval(
-            """INSERT INTO inbox_events (workspace_id, source, raw_text, meta, submitted_by, status)
-               VALUES ($1, $2, $3, $4::jsonb, $5::uuid, 'queued') RETURNING id""",
-            ws, source, raw_text, json.dumps(meta, default=str), caller.principal.id)
+            """INSERT INTO inbox_events (workspace_id, source, raw_text, meta, submitted_by, status, trust)
+               VALUES ($1, $2, $3, $4::jsonb, $5::uuid, 'queued', $6::jsonb) RETURNING id""",
+            ws, source, raw_text, json.dumps(meta, default=str), caller.principal.id,
+            json.dumps(trust) if trust else None)
     job_id = str(job_id)
-    if wait:
-        out = await worker.process_job(job_id, caller, trust=trust)
+    if wait:  # demo/tests: process in this request, with exactly the worker's claim + retry rules
+        out = await worker.process_job(job_id, caller)
         return {"job_id": job_id, "status": out["status"], "result": redact_result(out["result"], caller.grants),
                 "error": out.get("error")}
-    task = asyncio.create_task(_run_background(job_id, caller, trust))
-    _background.add(task)
-    task.add_done_callback(_background.discard)
+    # Normal path: the row is in the inbox; the inbox worker (python -m app.workers) consumes it.
     return {"job_id": job_id, "status": "queued", "result": None}
 
 

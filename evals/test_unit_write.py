@@ -258,13 +258,13 @@ async def test_ingest_503_without_llm(env, monkeypatch):
 
 
 async def test_background_job(env, no_llm):
-    import asyncio
+    from app.workers import inbox
+
     out = await ingest.submit_ingest(env["c"]["pm"], "manual", "bg note")
     assert out["status"] == "queued" and out["result"] is None
-    for _ in range(100):
-        job = await ingest.get_job(env["c"]["pm"], out["job_id"])
-        if job["status"] in ("done", "failed"):
-            break
-        await asyncio.sleep(0.05)
+    # Nothing processes it in-process any more: it waits in the inbox for the worker.
+    assert (await ingest.get_job(env["c"]["pm"], out["job_id"]))["status"] == "queued"
+    assert await inbox.drain(env["c"]["pm"].grants.workspace_id) == 1
+    job = await ingest.get_job(env["c"]["pm"], out["job_id"])
     assert job["status"] == "done", job
     assert job["result"]["items"][1]["redacted"] is True

@@ -51,6 +51,10 @@ class Settings:
     github_webhook_secret: str = _env("GITHUB_WEBHOOK_SECRET")
     github_repo_scopes: str = _env("GITHUB_REPO_SCOPES", "metamob/lava-lagoon-tycoon=game_a,metamob/sky-pet-rescue=game_b")
     github_token: str = _env("GITHUB_TOKEN")
+    # Workers (python -m app.workers): inbox consumer + outbox dispatcher.
+    worker_poll_seconds: float = float(_env("WORKER_POLL_SECONDS") or "1.0")
+    inbox_stale_seconds: int = int(_env("INBOX_STALE_SECONDS") or "300")   # re-claim stuck 'processing' rows
+    inbox_max_attempts: int = int(_env("INBOX_MAX_ATTEMPTS") or "5")       # then the job is 'failed'
 
 
 settings = Settings()
