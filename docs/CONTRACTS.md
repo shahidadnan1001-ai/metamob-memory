@@ -39,7 +39,7 @@ async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict |
 async def propose_update(caller: Caller, target_table: str, scope: str, domain: str, payload: dict, *, risk_level: str | None = None) -> dict
 # -> {"approval_id": str, "status": "pending|approved", "risk_level": "low|high"}
 async def decide(caller: Caller, approval_id: str, action: str, comment: str = "") -> dict
-async def memory_version() -> int   # max(event_queue.id) or 0; read path uses it in cache keys
+async def memory_version(workspace_id: str | None = None) -> int   # max(event_queue.id) or 0
 ```
 A caller may only propose into a (scope, domain) their grants allow. Agents can never auto-approve high-risk items.
 
