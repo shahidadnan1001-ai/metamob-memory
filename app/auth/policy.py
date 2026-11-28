@@ -125,11 +125,15 @@ async def resolve_caller(principal_id: str, workspace_id: str | None = None) -> 
     return Caller(principal=p, grants=g, owner=owner)
 
 
-def system_grants() -> EffectiveGrants:
+SYSTEM_PRINCIPAL_ID = "00000000-0000-0000-0000-000000000000"
+
+
+def system_grants(workspace_id: str | None = None) -> EffectiveGrants:
     """Grants for internal pipeline steps (conflict detection, approved commits).
-    Only the write path may use these; never pass them to the read path."""
-    return EffectiveGrants(principal_id="00000000-0000-0000-0000-000000000000",
-                           workspace_id=settings.workspace_id, role="system", scopes=("*",), domains=("*",))
+    Only the write path may use these; never pass them to the read path.
+    Pass the caller's grants.workspace_id so tests in other workspaces stay isolated."""
+    return EffectiveGrants(principal_id=SYSTEM_PRINCIPAL_ID,
+                           workspace_id=workspace_id or settings.workspace_id, role="system", scopes=("*",), domains=("*",))
 
 
 def within_ceiling(granter: EffectiveGrants, scopes: list[str], domains: list[str]) -> bool:
