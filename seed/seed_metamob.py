@@ -270,12 +270,19 @@ async def _insert_chunks(conn: asyncpg.Connection) -> list[dict]:
     return chunks
 
 
+def _num(v):
+    """Exact NUMERIC from a Python literal: 21.4 -> Decimal('21.4'), not the float's binary expansion."""
+    from decimal import Decimal
+
+    return None if v is None else Decimal(str(v))
+
+
 async def _insert_structured(conn: asyncpg.Connection) -> tuple[int, int, int]:
     for key, game, desc, target, current, scope in GOALS:
         await conn.execute(
             """INSERT INTO goals (id, workspace_id, quarter, game_id, target_desc, target_value, current_value,
                    scope, domain, status) VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,'goals','active')""",
-            goal_id(key), WORKSPACE, QUARTER, game, desc, target, current, scope)
+            goal_id(key), WORKSPACE, QUARTER, game, desc, _num(target), _num(current), scope)
     n_metrics = 0
     for game, metrics in METRICS.items():
         for name, values in metrics.items():
@@ -283,7 +290,7 @@ async def _insert_structured(conn: asyncpg.Connection) -> tuple[int, int, int]:
                 await conn.execute(
                     """INSERT INTO game_metrics (id, workspace_id, game_id, period, metric_name, metric_value,
                            scope, domain, updated_at) VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9)""",
-                    sid(f"metric:{game}:{period}:{name}"), WORKSPACE, game, period, name, value, game,
+                    sid(f"metric:{game}:{period}:{name}"), WORKSPACE, game, period, name, _num(value), game,
                     METRIC_DOMAIN.get(name, "metrics"), datetime(2026, 11, 27, 6, 0, tzinfo=timezone.utc))
                 n_metrics += 1
     # parents first (supersedes FK)
