@@ -96,8 +96,8 @@ export const DEMO_NOTE = `Game A live-ops sync — 2026-11-28
 Attendees: Mark Lee (PM), Tom Harris (Head of Eng), Sam Brown (Lua contractor), Ben Clark (art)
 
 1. Weekend Shop Blitz schedule change
-- The Weekend Shop Blitz is moved from Friday 2026-12-04 to Saturday 2026-12-05 18:00 UTC.
-- Reason: Friday clashes with the platform-wide holiday promo; Saturday evening has higher concurrent players in EU + NA East.
+- The Weekend Shop Blitz is moved from Sunday 2026-12-06 to Saturday 2026-12-12 18:00 UTC.
+- Reason: Sunday 6 December clashes with the platform-wide holiday promo; Saturday evening has higher concurrent players in EU + NA East.
 - Ben to update the event banner art with the new date by Wednesday.
 
 2. New Lua coding rule for the shop

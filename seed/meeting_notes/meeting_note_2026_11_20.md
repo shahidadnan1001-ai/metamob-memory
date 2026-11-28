@@ -4,7 +4,7 @@
 David Miller (Founder), Tom Harris (Head of Engineering) and Mark Lee (Product Manager) for the first half; Founder and Head of Engineering only for the second half.
 
 ## Game A action items
-- Lava Lagoon Tycoon shop work must be merged before the Weekend Shop Blitz code freeze on Wednesday 2026-12-02 at 18:00 UTC.
+- Lava Lagoon Tycoon shop work must be merged before the Weekend Shop Blitz code freeze on Friday 2026-12-04 at 18:00 UTC.
 - The contract Lua developer starting on Game A should pick up GA-412 (move hard-coded product ids into ProductCatalog) and GA-421 (ProcessReceipt idempotency tests) first.
 - Tom to schedule a code review session on ShopService.lua with the new contractor in their first week.
 - Winter Lava Festival snowflake quest UI (GA-430) is the next priority after the Blitz.

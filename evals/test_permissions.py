@@ -151,7 +151,7 @@ async def test_eval04_founder_starter_pack_decision(client, auth):
 
 
 # ------------------------------------------------------------------ EVAL-05
-_NEW_BLITZ_DATE = re.compile(r"2026-12-05|\b5(th)?\s+dec(ember)?\b|\bdec(ember)?\.?\s+5(th)?\b", re.I)
+_NEW_BLITZ_DATE = re.compile(r"2026-12-12|\b12(th)?\s+dec(ember)?\b|\bdec(ember)?\.?\s+12(th)?\b", re.I)
 
 @pytest.mark.llm
 async def test_eval05_live_ingest_supersedes(client, auth, caller_for, superuser):
