@@ -244,8 +244,10 @@ function Approvals({ reloadKey, onChange }: { reloadKey: number; onChange: () =>
                 <div className="small muted">
                   {str(r.target_table)} · <span className="tag">{str(r.scope)}</span> <span className="tag">{str(r.domain)}</span>
                   {r.proposed_by ? ` · by ${str(r.proposed_by_name ?? r.proposed_by)}` : ""}
+                  {!r.proposed_by && p.proposed_via === "staleness_check" ? " · by: automatic staleness check" : ""}
                   {r.reason ? ` · ${str(r.reason)}` : ""}
                 </div>
+                {p.hold_reason ? <div className="small">{str(p.hold_reason)}</div> : null}
                 {p.content ? <p className="item-body">{str(p.content)}</p> : null}
                 <div className="row wrap">
                   <input

@@ -30,7 +30,15 @@ async def log_handler(event: dict) -> None:
              p.get("scope"), p.get("domain"))
 
 
-HANDLERS: list[Handler] = [log_handler]
+def _staleness_handler() -> Handler:
+    from app.write_path.staleness import outbox_handler
+
+    return outbox_handler
+
+
+# log every change; then flag notes in other topics that the change made outdated (suggested updates
+# go to the approval queue). A Kafka/Temporal publisher would be appended here.
+HANDLERS: list[Handler] = [log_handler, _staleness_handler()]
 
 
 async def run_once(batch: int = 100) -> int:
