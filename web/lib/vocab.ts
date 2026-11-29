@@ -97,6 +97,7 @@ Attendees: Mark Lee (PM), Tom Harris (Head of Eng), Sam Brown (Lua contractor), 
 
 1. Weekend Shop Blitz schedule change
 - The Weekend Shop Blitz is moved from Sunday 2026-12-06 to Saturday 2026-12-12 18:00 UTC.
+- The Blitz code freeze moves with it: from Friday 2026-12-04 to Thursday 2026-12-10 18:00 UTC (48 hours before launch).
 - Reason: Sunday 6 December clashes with the platform-wide holiday promo; Saturday evening has higher concurrent players in EU + NA East.
 - Ben to update the event banner art with the new date by Wednesday.
 
