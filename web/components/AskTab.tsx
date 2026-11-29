@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { api, ApiError, errMsg, fmtDate, type QueryResult } from "@/lib/api";
-import { ASK_PRESETS, DOMAINS } from "@/lib/vocab";
+import { ASK_PRESETS } from "@/lib/vocab";
 import { Markdown } from "@/lib/markdown";
 
 export default function AskTab() {
@@ -26,7 +26,7 @@ export default function AskTab() {
   }
 
   const declinedFully = result?.refused && !result.answer?.trim();
-  const partlyDeclined = result && (result.refused || (result.refused_topics?.length ?? 0) > 0);
+  const partlyDeclined = result && (result.refused || result.partially_refused);
 
   return (
     <section className="card">
@@ -84,13 +84,7 @@ export default function AskTab() {
         <div className="answer">
           {partlyDeclined && (
             <div className="alert declined">
-              <strong>Declined — outside your access</strong>
-              {result.refused_topics?.length ? (
-                <div className="small">
-                  Not available to you:{" "}
-                  {result.refused_topics.map((t) => DOMAINS[t] || t).join(", ")}
-                </div>
-              ) : null}
+              <strong>{result.refused ? "Declined — outside your access" : "Partly declined — outside your access"}</strong>
             </div>
           )}
           {!declinedFully && <Markdown text={result.answer} />}

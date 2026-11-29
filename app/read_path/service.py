@@ -53,8 +53,9 @@ async def answer_query(caller: Caller, query: str, *, scope_hint: str | None = N
     if gr.fully_refused:
         reason = "denied: " + "; ".join(gr.denied_labels)
         audit_id = await _audit(caller, "query_denied", query, [], reason)
-        result = {"answer": gr.refusal_text, "citations": [], "refused": True,
-                  "refused_topics": list(gr.denied_labels), "route": "refused", "audit_id": audit_id, "cached": False}
+        # The caller learns only THAT it was refused; which topics stays in the audit log (admins).
+        result = {"answer": gr.refusal_text, "citations": [], "refused": True, "partially_refused": False,
+                  "route": "refused", "audit_id": audit_id, "cached": False}
         generator.cache_put(key, {"result": result, "action": "query_denied", "ids": [], "reason": reason})
         return result
 
@@ -92,7 +93,7 @@ async def answer_query(caller: Caller, query: str, *, scope_hint: str | None = N
         reason += " | withheld: " + "; ".join(gr.denied_labels)
     audit_id = await _audit(caller, "query_allowed", query, used, reason)
     result = {"answer": answer, "citations": citations, "refused": False,
-              "refused_topics": list(gr.denied_labels), "route": "+".join(ai.routes),
+              "partially_refused": bool(gr.denied_labels), "route": "+".join(ai.routes),
               "audit_id": audit_id, "cached": False}
     generator.cache_put(key, {"result": result, "action": "query_allowed", "ids": used, "reason": reason})
     return result

@@ -128,11 +128,19 @@ def _permitted_domains(grants: EffectiveGrants) -> tuple[str, ...]:
     return tuple(DOMAINS) if "*" in grants.domains else tuple(d for d in DOMAINS if d in grants.domains)
 
 
-def refusal_sentence(denied_labels: list[str] | tuple[str, ...], permitted_labels: list[str] | tuple[str, ...]) -> str:
-    """Deterministic, polite refusal. Never confirms or denies that restricted data exists."""
+PARTIAL_REFUSAL = "Part of your question is outside your access level, so I've left it out."
+
+
+def refusal_sentence(denied_labels: list[str] | tuple[str, ...], permitted_labels: list[str] | tuple[str, ...],
+                     *, fully_refused: bool = True) -> str:
+    """Deterministic, polite refusal. It NEVER names what was refused (e.g. "acquisition plans"):
+    naming a category confirms it exists and tells the asker what to probe for. The denied labels
+    go only to the audit log. Offering what the caller CAN ask about reveals nothing new."""
     if not denied_labels:
         return ""
-    text = f"I can't help with {_join(list(denied_labels))} — that's outside your access level."
+    if not fully_refused:
+        return PARTIAL_REFUSAL
+    text = "I can't help with that — it's outside your access level."
     if permitted_labels:
         text += f" I can help with {_join(list(permitted_labels))}."
     return text
@@ -172,6 +180,6 @@ def gate(grants: EffectiveGrants, intent: Intent) -> GateResult:
         denied_scopes=denied_scopes,
         denied_labels=tuple(labels),
         fully_refused=fully_refused,
-        refusal_text=refusal_sentence(labels, permitted_labels),
+        refusal_text=refusal_sentence(labels, permitted_labels, fully_refused=fully_refused),
         permitted_labels=permitted_labels,
     )

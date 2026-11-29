@@ -36,12 +36,20 @@ FOUNDER = grants_for("executive")
 
 # ------------------------------------------------------------------ gate (pure)
 
+def _assert_names_nothing_denied(text: str) -> None:
+    """A refusal must not name ANY restricted category, game or topic (that would confirm it exists)."""
+    low = text.lower()
+    for label in ("revenue", "financial", "acquisition", "fundraising", "salar", "strategy", "company-wide",
+                  "other games", "sky pet", "game b"):
+        assert label not in low, f"refusal leaks {label!r}: {text}"
+
+
 def test_gate_contractor_finance_acquisitions_fully_refused():
     r = gate(CONTRACTOR, Intent(routes=("sql_metrics",), scopes=("game_a",), domains=("finance", "acquisitions")))
     assert r.fully_refused
     assert set(r.denied_domains) == {"finance", "acquisitions"}
-    assert "revenue and financial figures" in r.refusal_text and "acquisition plans" in r.refusal_text
-    assert "outside your access level" in r.refusal_text
+    assert r.refusal_text.startswith("I can't help with that — it's outside your access level.")
+    _assert_names_nothing_denied(r.refusal_text)
     assert "code notes and coding rules" in r.refusal_text  # offers what they CAN ask about
 
 
@@ -49,15 +57,15 @@ def test_gate_contractor_other_game_denied():
     r = gate(CONTRACTOR, Intent(routes=("hybrid",), scopes=("game_b",), domains=("code",)))
     assert r.denied_scopes == ("game_b",)
     assert r.fully_refused
-    # The refusal must not reveal other games' names to a contractor.
-    assert "other games" in r.refusal_text
-    assert "Sky Pet Rescue" not in r.refusal_text and "Game B" not in r.refusal_text
+    _assert_names_nothing_denied(r.refusal_text)
 
 
 def test_gate_contractor_mixed_partial():
     r = gate(CONTRACTOR, Intent(routes=("hybrid",), scopes=("game_a", "game_b"), domains=("code", "finance")))
     assert not r.fully_refused and r.partially_denied
     assert r.allowed_intent.scopes == ("game_a",) and r.allowed_intent.domains == ("code",)
+    assert r.refusal_text == "Part of your question is outside your access level, so I've left it out."
+    _assert_names_nothing_denied(r.refusal_text)
 
 
 def test_gate_contractor_shop_code_allowed():
@@ -74,8 +82,8 @@ def test_gate_pm_goals_metrics_allowed():
 
 def test_gate_pm_fundraising_denied():
     r = gate(PM, Intent(routes=("hybrid",), scopes=("global",), domains=("fundraising",)))
-    assert r.fully_refused and r.denied_domains == ("fundraising",)
-    assert "fundraising" in r.refusal_text
+    assert r.fully_refused and r.denied_domains == ("fundraising",)  # the gate knows (for the audit log)...
+    _assert_names_nothing_denied(r.refusal_text)                       # ...the person is not told
 
 
 def test_gate_founder_everything_allowed():
@@ -260,7 +268,8 @@ async def test_answer_query_fully_refused_audits_and_skips_memory(seeded, monkey
     res = await service.answer_query(caller, "What did Game A earn last month, and which game are we buying next?")
     assert res["refused"] is True and res["citations"] == [] and res["route"] == "refused"
     assert "outside your access level" in res["answer"]
-    assert set(res["refused_topics"]) == {"revenue and financial figures", "acquisition plans"}
+    assert "refused_topics" not in res and res["partially_refused"] is False
+    _assert_names_nothing_denied(res["answer"])
 
     conn = await _su()
     try:

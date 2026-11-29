@@ -103,7 +103,7 @@ export interface QueryResult {
   answer: string;
   citations: Citation[];
   refused: boolean;
-  refused_topics: string[];
+  partially_refused: boolean;
   route: string;
   audit_id: number;
   cached: boolean;
