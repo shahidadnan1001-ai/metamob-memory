@@ -280,3 +280,32 @@ async def test_answer_query_fully_refused_audits_and_skips_memory(seeded, monkey
     assert list(row["returned_ids"]) == []
     assert "acquisition plans" in row["policy_reason"]
     generator.cache_clear()
+
+
+async def test_search_includes_superseded_history_within_access(seeded):
+    """A current note carries its earlier versions ('replaces'), so answers can say the old value
+    is outdated. History only ever comes from rows the searcher can already see."""
+    conn = await _su()
+    doc = str(uuid.uuid4())
+    try:
+        vec = to_pgvector(await embed_one("Game A shop rate limit"))
+        v1 = await conn.fetchval(
+            """INSERT INTO document_chunks (workspace_id, doc_id, title, content, embedding, scope, domain, status, version)
+               VALUES ($1, $2::uuid, 'Shop rate limit', 'Shop rate limit: 5 purchase requests per 10 s per player.',
+                       $3::vector, 'game_a', 'code', 'superseded', 1) RETURNING id""", WS, doc, vec)
+        v2 = await conn.fetchval(
+            """INSERT INTO document_chunks (workspace_id, doc_id, title, content, embedding, scope, domain, status,
+                                            version, supersedes_id)
+               VALUES ($1, $2::uuid, 'Shop rate limit', 'Shop rate limit is now 30 requests per second.',
+                       $3::vector, 'game_a', 'code', 'active', 2, $4) RETURNING id""", WS, doc, vec, v1)
+        rows = await retriever.search_chunks(CONTRACTOR, "Game A shop rate limit")
+        head = next(r for r in rows if str(r["id"]) == str(v2))
+        assert [h["version"] for h in head["replaces"]] == [1] and "5 purchase requests" in head["replaces"][0]["content"]
+        assert all(str(r["id"]) != str(v1) for r in rows)  # superseded rows are never results themselves
+        # Someone without game_a/code access gets neither the note nor its history.
+        assert not [r for r in await retriever.search_chunks(grants_for("contract_artist"), "Game A shop rate limit")
+                    if str(r["id"]) in (str(v1), str(v2))]
+    finally:
+        await conn.execute("DELETE FROM document_chunks WHERE doc_id = $1::uuid AND supersedes_id IS NOT NULL", doc)
+        await conn.execute("DELETE FROM document_chunks WHERE doc_id = $1::uuid", doc)
+        await conn.close()

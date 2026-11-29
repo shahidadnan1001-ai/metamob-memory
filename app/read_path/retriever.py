@@ -95,6 +95,23 @@ async def _rerank(query: str, rows: list[dict]) -> list[dict]:
     return sorted(rows, key=lambda x: x.get("rerank_score") if x.get("rerank_score") is not None else float("-inf"), reverse=True)
 
 
+# Earlier versions of each returned chunk (up to 3 back), so the answer can say "this replaced X".
+# A supersede only ever links rows in the same scope + domain, and the query runs in the caller's
+# RLS transaction, so it can never surface a row the caller couldn't already read.
+_HISTORY_SQL = """
+WITH RECURSIVE chain AS (
+    SELECT c.id AS head, p.id, p.title, p.content, p.version, p.updated_at, p.supersedes_id, 1 AS depth
+      FROM document_chunks c JOIN document_chunks p ON p.id = c.supersedes_id
+     WHERE c.id = ANY($1::uuid[])
+    UNION ALL
+    SELECT chain.head, p.id, p.title, p.content, p.version, p.updated_at, p.supersedes_id, chain.depth + 1
+      FROM chain JOIN document_chunks p ON p.id = chain.supersedes_id
+     WHERE chain.depth < 3
+)
+SELECT head, title, content, version, updated_at, depth FROM chain ORDER BY head, depth
+"""
+
+
 async def search_chunks(grants: EffectiveGrants, query: str, *, scopes: list[str] | None = None,
                         domains: list[str] | None = None, limit: int = 12) -> list[dict]:
     vec = to_pgvector(await embed_one(query))
@@ -102,7 +119,13 @@ async def search_chunks(grants: EffectiveGrants, query: str, *, scopes: list[str
     domains_arg = list(domains) if domains else None
     async with rls_transaction(grants) as conn:
         rows = await conn.fetch(_HYBRID_SQL, vec, query, scopes_arg, domains_arg, int(limit))
-    out = [row_dict(r) for r in rows]
+        out = [row_dict(r) for r in rows]
+        history: dict[str, list[dict]] = {}
+        if out:
+            for h in await conn.fetch(_HISTORY_SQL, [str(r["id"]) for r in out]):
+                history.setdefault(str(h["head"]), []).append(row_dict(h))
+    for r in out:
+        r["replaces"] = history.get(str(r["id"]), [])
     return await _rerank(query, out)
 
 
