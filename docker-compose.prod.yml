@@ -1,0 +1,72 @@
+# Production override (EC2):
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Adds Caddy in front (automatic HTTPS for $SITE_HOST) and is the ONLY service with public ports.
+#   https://$SITE_HOST/                -> portal (site password: basic auth)
+#   https://$SITE_HOST/mcp             -> MCP server (agents use their Bearer token, no site password)
+#   https://$SITE_HOST/v1/webhooks/... -> GitHub webhook (HMAC-signed, no site password)
+# Everything else (db, ollama, api, workers) is reachable only inside the Docker network.
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    container_name: metamob-caddy
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_HOST: ${SITE_HOST:?set SITE_HOST in .env (e.g. 1-2-3-4.sslip.io)}
+      SITE_USER: ${SITE_USER:-metamob}
+      SITE_PASSWORD_HASH: ${SITE_PASSWORD_HASH:?set SITE_PASSWORD_HASH in .env (caddy hash-password)}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # Only Caddy is public: drop the localhost port mappings of the base file.
+  db:
+    ports: !reset []
+  ollama:
+    ports: !reset []
+
+  api:
+    ports: !reset []
+    # Behind Caddy: trust X-Forwarded-* from the Docker network so cookies are marked Secure.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--proxy-headers", "--forwarded-allow-ips", "*"]
+    environment: &prod-env
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/metamob
+      APP_DATABASE_URL: postgresql://metamob_app:metamob_app_pw@db:5432/metamob
+      EMBEDDING_URL: http://ollama:11434/api/embed
+      WEB_ORIGIN: https://${SITE_HOST}
+      MCP_PUBLIC_URL: https://${SITE_HOST}/mcp
+      PORTAL_LOGIN_URL: https://${SITE_HOST}/
+
+  workers:
+    environment: *prod-env
+
+  mcp:
+    ports: !reset []
+    environment:
+      <<: *prod-env
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8001"
+
+  seed:
+    environment: *prod-env
+
+  migrate:
+    environment: *prod-env
+
+  web:
+    ports: !reset []
+
+volumes:
+  caddy_data:
+  caddy_config:

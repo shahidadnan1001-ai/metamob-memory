@@ -103,3 +103,18 @@ Built as written, including the access policy (contractor scopes `['game_a']`; c
 6. **LLM.** Claude (`claude-opus-5-5`) through `app/llm.py` (provider adapter pattern, `app/llm_providers/`), structured outputs for the classifier/extractor/judge, server-side refusal fallbacks on (`LLM_FALLBACKS=default`).
 7. **Contract artist** seeded as a fifth demo principal so all four access levels in the brief can be shown.
 8. **Ingestion result redaction.** The submitter only sees extracted items inside their own grants; restricted items show as "routed to restricted review".
+
+## Deploy to AWS (EC2)
+
+One `t4g.medium` (4 GB RAM + 4 GB swap, Ubuntu 24.04 arm64) runs the whole stack behind Caddy with automatic HTTPS at `https://<elastic-ip>.sslip.io`. Only ports 80/443 are public (SSH only from your IP).
+
+```bash
+aws configure                    # credentials + region
+deploy/provision-ec2.sh          # key pair, security group, instance, Elastic IP (safe to re-run)
+deploy/push.sh --seed            # ship the current commit, create the server .env, build, start, load demo data
+deploy/push.sh                   # later updates (keeps the server's .env and data)
+```
+
+- The portal sits behind a site password (the demo role switcher would otherwise let anyone act as the founder); it's saved locally in `deploy/.site-login`. `/mcp` (agent Bearer tokens) and `/v1/webhooks/github` (HMAC) bypass it.
+- The server's `.env` is generated once: your API key is copied over SSH, `JWT_SECRET` and `GITHUB_WEBHOOK_SECRET` are fresh. Nothing secret is committed.
+- Cost while running is roughly $25/month; stop the instance when not demoing (`aws ec2 stop-instances`), the Elastic IP keeps the address.

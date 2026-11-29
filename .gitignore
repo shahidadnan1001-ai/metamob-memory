@@ -5,3 +5,5 @@ __pycache__/
 web/node_modules/
 web/.next/
 .pytest_cache/
+deploy/.host
+deploy/.site-login
