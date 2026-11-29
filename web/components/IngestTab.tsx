@@ -70,7 +70,23 @@ export default function IngestTab() {
     }
   }
 
+  async function retry() {
+    if (!resp) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await api<IngestResp>(`/v1/ingest/${encodeURIComponent(resp.job_id)}/retry?wait=true`, { method: "POST" });
+      setResp(r);
+      setReload((x) => x + 1);
+    } catch (e) {
+      setError(errMsg(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const items = resultItems(resp?.result);
+  const canRetry = !!resp && (resp.status === "failed" || (resp.status === "queued" && !!resp.error));
 
   return (
     <>
@@ -119,9 +135,17 @@ export default function IngestTab() {
         {resp && (
           <div className="ingest-result">
             <div className="meta-line">
-              job {resp.job_id} · status <strong>{resp.status}</strong>
+              Submission {resp.job_id} · status <strong>{resp.status}</strong>
               {resp.error ? ` · error: ${resp.error}` : ""}
             </div>
+            {canRetry && (
+              <div className="row">
+                <button className="btn" type="button" onClick={retry} disabled={busy}>
+                  {busy ? "Retrying…" : "Retry this submission"}
+                </button>
+                <span className="muted small">Fix the cause first (e.g. top up API credit), then retry.</span>
+              </div>
+            )}
             {items.length === 0 && resp.result != null && <pre className="code">{JSON.stringify(resp.result, null, 2)}</pre>}
             {items.length > 0 && (
               <ul className="items">
