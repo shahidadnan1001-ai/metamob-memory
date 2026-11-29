@@ -1,6 +1,8 @@
 """Shared fixtures for the MetaMob eval suite.
 
-- `seeded`     : session-scoped; runs seed/seed_metamob.py once (superuser connection).
+- Database   : tests run against a SEPARATE database (TEST_DB_NAME, default "metamob_test"), rebuilt
+                 and seeded at the start of every run. The demo database is never touched.
+- `seeded`     : session-scoped; the seed summary from session start.
 - `pool`       : the app's asyncpg pool (metamob_app role, FORCE RLS applies).
 - `client`     : httpx.AsyncClient over ASGITransport(app=app.main.app). ASGITransport does
                  not run the lifespan, so init_pool() is called here.
@@ -13,13 +15,31 @@ Tests marked `llm` are skipped automatically when app.llm.llm_available() is Fal
 """
 from __future__ import annotations
 
-import asyncpg
-import httpx
-import pytest
-import pytest_asyncio
+# --- Tests NEVER touch the demo database -------------------------------------------------------
+# Point the app at a separate database (default "metamob_test", same server) BEFORE any app module
+# is imported: app.config reads DATABASE_URL / APP_DATABASE_URL once, at import time.
+import os
+from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
-from app.config import settings
-from app.demo_presets import DEMO_PRINCIPALS
+from dotenv import dotenv_values
+
+TEST_DB = os.environ.get("TEST_DB_NAME", "metamob_test")
+_dotenv = dotenv_values(Path(__file__).resolve().parent.parent / ".env")
+for _var, _default in (("DATABASE_URL", "postgresql://postgres:postgres@localhost:5433/metamob"),
+                       ("APP_DATABASE_URL", "postgresql://metamob_app:metamob_app_pw@localhost:5433/metamob")):
+    _url = urlsplit(os.environ.get(_var) or _dotenv.get(_var) or _default)
+    os.environ[_var] = urlunsplit(_url._replace(path="/" + TEST_DB))
+assert all(urlsplit(os.environ[v]).path == "/" + TEST_DB for v in ("DATABASE_URL", "APP_DATABASE_URL"))
+# -----------------------------------------------------------------------------------------------
+
+import asyncpg  # noqa: E402
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+import pytest_asyncio  # noqa: E402
+
+from app.config import settings  # noqa: E402
+from app.demo_presets import DEMO_PRINCIPALS  # noqa: E402
 
 
 def pytest_sessionstart(session):
@@ -30,9 +50,21 @@ def pytest_sessionstart(session):
         return
     import asyncio
 
+    from app.db import migrate
     from seed.seed_metamob import seed
 
-    session.config._metamob_seed = asyncio.run(seed(verbose=False))
+    async def _prepare() -> dict:
+        # Create the test database if needed (connecting to the server's "postgres" database).
+        admin = await asyncpg.connect(urlunsplit(urlsplit(settings.database_url)._replace(path="/postgres")))
+        try:
+            if not await admin.fetchval("SELECT 1 FROM pg_database WHERE datname = $1", TEST_DB):
+                await admin.execute(f'CREATE DATABASE "{TEST_DB}"')
+        finally:
+            await admin.close()
+        await migrate.main(reset=True)  # clean schema every run: no state leaks between runs
+        return await seed(verbose=False)
+
+    session.config._metamob_seed = asyncio.run(_prepare())
 
 
 def pytest_collection_modifyitems(config, items):

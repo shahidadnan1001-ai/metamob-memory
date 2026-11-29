@@ -57,7 +57,7 @@ Demo the four assignment requests + the live memory update from the terminal:
 Tests:
 
 ```bash
-scripts/test.sh     # deterministic tests (~3 s), then Claude tests in parallel (~40 s total)
+scripts/test.sh     # deterministic tests (~3 s), then Claude tests in parallel (~45 s); uses its own database (metamob_test), never the demo data
 .venv/bin/python -m pytest -q   # everything sequentially (~75 s); LLM tests auto-skip without a key
 ```
 
