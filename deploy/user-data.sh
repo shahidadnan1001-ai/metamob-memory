@@ -1,8 +1,10 @@
 #!/bin/bash
-# EC2 first boot (Ubuntu 24.04): Docker Engine + Compose plugin, 4 GB swap, unattended security updates.
+# VM startup script (Ubuntu 24.04): Docker Engine + Compose plugin, 4 GB swap, unattended upgrades.
+# GCP runs startup scripts on EVERY boot, so this is a no-op once it has completed.
 set -euxo pipefail
+[ -f /var/local/metamob-bootstrap-done ] && exit 0
 
-# 4 GB swap: headroom for BGE-M3 + image builds on a 4 GB instance.
+# 4 GB swap: headroom for BGE-M3 + image builds on a 4 GB VM.
 if [ ! -f /swapfile ]; then
   fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
   echo '/swapfile none swap sw 0 0' >> /etc/fstab
@@ -19,8 +21,7 @@ echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.
   > /etc/apt/sources.list.d/docker.list
 apt-get update
 apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
-usermod -aG docker ubuntu
 systemctl enable --now docker
 
-mkdir -p /opt/metamob-memory && chown ubuntu:ubuntu /opt/metamob-memory
+mkdir -p /opt/metamob-memory
 touch /var/local/metamob-bootstrap-done

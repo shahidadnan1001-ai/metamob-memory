@@ -104,17 +104,19 @@ Built as written, including the access policy (contractor scopes `['game_a']`; c
 7. **Contract artist** seeded as a fifth demo principal so all four access levels in the brief can be shown.
 8. **Ingestion result redaction.** The submitter only sees extracted items inside their own grants; restricted items show as "routed to restricted review".
 
-## Deploy to AWS (EC2)
+## Deploy to Google Cloud (Compute Engine)
 
-One `t4g.medium` (4 GB RAM + 4 GB swap, Ubuntu 24.04 arm64) runs the whole stack behind Caddy with automatic HTTPS at `https://<elastic-ip>.sslip.io`. Only ports 80/443 are public (SSH only from your IP).
+One `e2-medium` VM (2 vCPU, 4 GB RAM + 4 GB swap, Ubuntu 24.04) runs the whole stack behind Caddy with automatic HTTPS at `https://<static-ip>.sslip.io`. Only ports 80/443 are public (SSH only from your IP).
 
 ```bash
-aws configure                    # credentials + region
-deploy/provision-ec2.sh          # key pair, security group, instance, Elastic IP (safe to re-run)
-deploy/push.sh --seed            # ship the current commit, create the server .env, build, start, load demo data
-deploy/push.sh                   # later updates (keeps the server's .env and data)
+gcloud auth login
+gcloud config set project <PROJECT_ID>          # billing enabled
+gcloud config set compute/zone asia-south1-a    # or your nearest zone
+deploy/provision-gcp.sh          # static IP, firewall rules, VM (safe to re-run)
+deploy/push.sh --seed            # ship the current commit, create the VM .env, build, start, load demo data
+deploy/push.sh                   # later updates (keeps the VM's .env and data)
 ```
 
 - The portal sits behind a site password (the demo role switcher would otherwise let anyone act as the founder); it's saved locally in `deploy/.site-login`. `/mcp` (agent Bearer tokens) and `/v1/webhooks/github` (HMAC) bypass it.
-- The server's `.env` is generated once: your API key is copied over SSH, `JWT_SECRET` and `GITHUB_WEBHOOK_SECRET` are fresh. Nothing secret is committed.
-- Cost while running is roughly $25/month; stop the instance when not demoing (`aws ec2 stop-instances`), the Elastic IP keeps the address.
+- The VM's `.env` is generated once: your API key is copied over SSH, `JWT_SECRET` and `GITHUB_WEBHOOK_SECRET` are fresh. Nothing secret is committed.
+- Cost while running is roughly $25/month; stop the VM when not demoing (`gcloud compute instances stop metamob-memory`). The reserved IP keeps the address (a small charge applies while the VM is stopped).
