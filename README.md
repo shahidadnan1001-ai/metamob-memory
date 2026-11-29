@@ -1,6 +1,6 @@
 # MetaMob Organisational Memory
 
-One shared memory for MetaMob that people and their AI agents both read and update. Each person, and their agent, only ever sees what their access level allows; the database enforces this, not the AI.
+One shared memory for MetaMob that people and their AI agents both read and update. Each person, and their agent, only ever sees what their access level allows; the database guarantees this, not the AI.
 
 ![MetaMob memory: high-level architecture](docs/images/architecture.png)
 
