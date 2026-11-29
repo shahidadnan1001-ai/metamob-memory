@@ -1,6 +1,6 @@
-# MetaMob Organisational Memory — Prototype
+# MetaMob Organisational Memory
 
-A working implementation of `docs/HLD.txt` + `docs/LLD.txt`: one memory layer for humans and AI agents, with access control secured by PostgreSQL Row-Level Security (not by prompts).
+One shared memory for MetaMob that people and their AI agents both read and update. Each person, and their agent, only ever sees what their access level allows; the database enforces this, not the AI.
 
 ![MetaMob memory: high-level architecture](docs/images/architecture.png)
 
