@@ -26,7 +26,7 @@ export default function AskTab() {
   }
 
   const declinedFully = result?.refused && !result.answer?.trim();
-  const partlyDeclined = result && (result.refused || result.partially_refused);
+  const declined = result?.refused;
 
   return (
     <section className="card">
@@ -82,9 +82,9 @@ export default function AskTab() {
 
       {result && (
         <div className="answer">
-          {partlyDeclined && (
+          {declined && (
             <div className="alert declined">
-              <strong>{result.refused ? "Declined — outside your access" : "Partly declined — outside your access"}</strong>
+              <strong>Declined — outside your access</strong>
             </div>
           )}
           {!declinedFully && <Markdown text={result.answer} />}

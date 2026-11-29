@@ -128,18 +128,15 @@ def _permitted_domains(grants: EffectiveGrants) -> tuple[str, ...]:
     return tuple(DOMAINS) if "*" in grants.domains else tuple(d for d in DOMAINS if d in grants.domains)
 
 
-PARTIAL_REFUSAL = "Part of your question is outside your access level, so I've left it out."
-
-
 def refusal_sentence(denied_labels: list[str] | tuple[str, ...], permitted_labels: list[str] | tuple[str, ...],
                      *, fully_refused: bool = True) -> str:
     """Deterministic, polite refusal. It NEVER names what was refused (e.g. "acquisition plans"):
     naming a category confirms it exists and tells the asker what to probe for. The denied labels
-    go only to the audit log. Offering what the caller CAN ask about reveals nothing new."""
-    if not denied_labels:
+    go only to the audit log. Offering what the caller CAN ask about reveals nothing new.
+    A partly refused question gets NO refusal text at all: the caller simply receives the answer to
+    the part they may see, with no signal that anything was held back."""
+    if not denied_labels or not fully_refused:
         return ""
-    if not fully_refused:
-        return PARTIAL_REFUSAL
     text = "I can't help with that — it's outside your access level."
     if permitted_labels:
         text += f" I can help with {_join(list(permitted_labels))}."

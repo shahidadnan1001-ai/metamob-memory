@@ -96,8 +96,6 @@ class Demo:
         flag = c(RED, "REFUSED") if body.get("refused") else c(GREEN, "answered")
         extra = f"  route={body.get('route')}  audit_id={body.get('audit_id')}  cached={body.get('cached')}"
         print(f"  [{flag}]" + c(DIM, extra))
-        if body.get("partially_refused"):
-            print(c(DIM, "  part of the question was declined (details only in the audit log)"))
         print()
         print(wrap(body.get("answer", "")))
         cites = body.get("citations") or []

@@ -64,8 +64,7 @@ def test_gate_contractor_mixed_partial():
     r = gate(CONTRACTOR, Intent(routes=("hybrid",), scopes=("game_a", "game_b"), domains=("code", "finance")))
     assert not r.fully_refused and r.partially_denied
     assert r.allowed_intent.scopes == ("game_a",) and r.allowed_intent.domains == ("code",)
-    assert r.refusal_text == "Part of your question is outside your access level, so I've left it out."
-    _assert_names_nothing_denied(r.refusal_text)
+    assert r.refusal_text == ""  # partly refused: the person gets no refusal text at all
 
 
 def test_gate_contractor_shop_code_allowed():
@@ -268,7 +267,7 @@ async def test_answer_query_fully_refused_audits_and_skips_memory(seeded, monkey
     res = await service.answer_query(caller, "What did Game A earn last month, and which game are we buying next?")
     assert res["refused"] is True and res["citations"] == [] and res["route"] == "refused"
     assert "outside your access level" in res["answer"]
-    assert "refused_topics" not in res and res["partially_refused"] is False
+    assert "refused_topics" not in res and "partially_refused" not in res
     _assert_names_nothing_denied(res["answer"])
 
     conn = await _su()

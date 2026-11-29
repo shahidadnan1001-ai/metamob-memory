@@ -54,7 +54,7 @@ async def answer_query(caller: Caller, query: str, *, scope_hint: str | None = N
         reason = "denied: " + "; ".join(gr.denied_labels)
         audit_id = await _audit(caller, "query_denied", query, [], reason)
         # The caller learns only THAT it was refused; which topics stays in the audit log (admins).
-        result = {"answer": gr.refusal_text, "citations": [], "refused": True, "partially_refused": False,
+        result = {"answer": gr.refusal_text, "citations": [], "refused": True,
                   "route": "refused", "audit_id": audit_id, "cached": False}
         generator.cache_put(key, {"result": result, "action": "query_denied", "ids": [], "reason": reason})
         return result
@@ -84,7 +84,9 @@ async def answer_query(caller: Caller, query: str, *, scope_hint: str | None = N
         decisions = await retriever.get_decisions(grants, dscope, ai.topic or query, include_history=True)
         decisions = [d for d in decisions if d.get("scope") in set(ai.scopes)]
 
-    refusal_suffix = gr.refusal_text if gr.denied_labels else ""
+    # Partly refused: answer only the permitted part, with no refusal text and no flag in the
+    # response. What was withheld is recorded in the audit log below (admins only).
+    refusal_suffix = ""
     answer, citations = await generator.generate(query, chunks=chunks, decisions=decisions, goals=goals,
                                                  metrics=metrics, refusal_suffix=refusal_suffix)
     used = _dedupe([r["id"] for r in (*chunks, *decisions, *goals, *metrics)])
@@ -93,7 +95,7 @@ async def answer_query(caller: Caller, query: str, *, scope_hint: str | None = N
         reason += " | withheld: " + "; ".join(gr.denied_labels)
     audit_id = await _audit(caller, "query_allowed", query, used, reason)
     result = {"answer": answer, "citations": citations, "refused": False,
-              "partially_refused": bool(gr.denied_labels), "route": "+".join(ai.routes),
+              "route": "+".join(ai.routes),
               "audit_id": audit_id, "cached": False}
     generator.cache_put(key, {"result": result, "action": "query_allowed", "ids": used, "reason": reason})
     return result
