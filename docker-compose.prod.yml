@@ -2,7 +2,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 #
 # Adds Caddy in front (automatic HTTPS for $SITE_HOST) and is the ONLY service with public ports.
-#   https://$SITE_HOST/                -> portal (site password: basic auth)
+#   https://$SITE_HOST/                -> portal (site password once, then a 30-day cookie)
 #   https://$SITE_HOST/mcp             -> MCP server (agents use their Bearer token, no site password)
 #   https://$SITE_HOST/v1/webhooks/... -> GitHub webhook (HMAC-signed, no site password)
 # Everything else (db, ollama, api, workers) is reachable only inside the Docker network.
@@ -16,8 +16,6 @@ services:
       - "443:443"
     environment:
       SITE_HOST: ${SITE_HOST:?set SITE_HOST in .env (e.g. 1-2-3-4.sslip.io)}
-      SITE_USER: ${SITE_USER:-metamob}
-      SITE_PASSWORD_HASH: ${SITE_PASSWORD_HASH:?set SITE_PASSWORD_HASH in .env (caddy hash-password)}
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

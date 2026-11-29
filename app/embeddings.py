@@ -22,24 +22,32 @@ class EmbeddingUnavailable(Exception):
     """EMBEDDING_URL unset, server unreachable, or it returned unusable vectors."""
 
 
+BATCH = 16  # small requests: a CPU-only VM embeds ~16 sections well within the timeout
+
+
+async def _embed_batch(client: httpx.AsyncClient, url: str, texts: list[str]) -> list[list[float]]:
+    if url.rstrip("/").endswith("/api/embed"):
+        r = await client.post(url, json={"model": settings.embedding_model, "input": texts})
+        r.raise_for_status()
+        return r.json()["embeddings"]
+    r = await client.post(url, json={"inputs": texts, "normalize": True})
+    r.raise_for_status()
+    return r.json()
+
+
 async def embed(texts: list[str]) -> list[list[float]]:
     if not texts:
         return []
     url = settings.embedding_url
     if not url:
         raise EmbeddingUnavailable("EMBEDDING_URL is not set (run BGE-M3 via Ollama or TEI; see README)")
+    out: list[list[float]] = []
     try:
-        async with httpx.AsyncClient(timeout=120.0) as client:
-            if url.rstrip("/").endswith("/api/embed"):
-                r = await client.post(url, json={"model": settings.embedding_model, "input": texts})
-                r.raise_for_status()
-                out = r.json()["embeddings"]
-            else:
-                r = await client.post(url, json={"inputs": texts, "normalize": True})
-                r.raise_for_status()
-                out = r.json()
+        async with httpx.AsyncClient(timeout=300.0) as client:
+            for i in range(0, len(texts), BATCH):
+                out += await _embed_batch(client, url, texts[i:i + BATCH])
     except (httpx.HTTPError, KeyError, ValueError) as e:
-        raise EmbeddingUnavailable(f"embedding server at {url} failed: {e}") from e
+        raise EmbeddingUnavailable(f"embedding server at {url} failed: {type(e).__name__}: {e}") from e
     if len(out) != len(texts) or any(len(v) != DIM for v in out):
         raise EmbeddingUnavailable(f"embedding server returned unexpected shape (need {len(texts)} x {DIM})")
     return out

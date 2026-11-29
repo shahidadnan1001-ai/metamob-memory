@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.admin.api import router as admin_router
 from app.auth.api import router as auth_router
+from app.auth.site_gate import router as site_gate_router
 from app.config import settings
 from app.connectors.github import router as github_router
 from app.db.session import close_pool, init_pool
@@ -40,6 +41,7 @@ app.include_router(query_router)
 app.include_router(write_router)
 app.include_router(admin_router)
 app.include_router(github_router)
+app.include_router(site_gate_router)
 
 
 @app.exception_handler(EmbeddingUnavailable)

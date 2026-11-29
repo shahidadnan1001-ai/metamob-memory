@@ -12,11 +12,17 @@
 		reverse_proxy api:8000
 	}
 
-	# Everything else is the portal, behind a site password (the demo role switcher
-	# would otherwise let anyone with the URL act as the founder).
+	# One-time site login page (sets a 30-day signed cookie).
+	handle /site-login* {
+		reverse_proxy api:8000
+	}
+
+	# Everything else is the portal, behind the site password (the demo role switcher would
+	# otherwise let anyone with the URL act as the founder). The API checks the site cookie;
+	# without it, the visitor is redirected to /site-login once.
 	handle {
-		basic_auth {
-			{$SITE_USER} {$SITE_PASSWORD_HASH}
+		forward_auth api:8000 {
+			uri /v1/site/check
 		}
 		reverse_proxy web:3000
 	}
