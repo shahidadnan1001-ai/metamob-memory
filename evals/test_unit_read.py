@@ -50,7 +50,7 @@ def test_gate_contractor_finance_acquisitions_fully_refused():
     assert set(r.denied_domains) == {"finance", "acquisitions"}
     assert r.refusal_text.startswith("I can't help with that — it's outside your access level.")
     _assert_names_nothing_denied(r.refusal_text)
-    assert "code notes and coding rules" in r.refusal_text  # offers what they CAN ask about
+    assert r.refusal_text == "I can't help with that — it's outside your access level."  # nothing more
 
 
 def test_gate_contractor_other_game_denied():

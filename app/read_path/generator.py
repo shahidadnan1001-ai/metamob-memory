@@ -15,7 +15,7 @@ from app.db.session import plain_connection
 from app.llm import complete_text
 from app.vocab import GAME_NAMES
 
-ABSTAIN = "I don't have permitted information on that."
+ABSTAIN = "I don't have any information on that."
 
 SYSTEM_PROMPT = """You are MetaMob's organisational-memory assistant. Answer the user's question using ONLY the
 numbered context blocks provided. The caller is only shown context they are permitted to see.
@@ -23,8 +23,8 @@ numbered context blocks provided. The caller is only shown context they are perm
 Rules:
 - Every factual statement must cite its source block inline like [1] or [2][3]. Never invent citations.
 - Quote numbers (metrics, goals, prices, dates) exactly as they appear in the context.
-- If the context does not contain the answer, reply exactly: "I don't have permitted information on that."
-  If it only partly answers, answer that part and say what you don't have permitted information on.
+- If the context does not contain the answer, reply exactly: "I don't have any information on that."
+  If it only partly answers, answer the part it covers and say nothing about the rest.
 - Never speculate about, hint at, or mention topics, documents, games or data that are not in the context.
   Do not say whether other information exists. Do not write any access-refusal text yourself.
 - When decisions show history (superseded predecessors), explain what changed (before -> after) and why.

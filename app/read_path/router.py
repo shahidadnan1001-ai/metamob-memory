@@ -132,15 +132,14 @@ def refusal_sentence(denied_labels: list[str] | tuple[str, ...], permitted_label
                      *, fully_refused: bool = True) -> str:
     """Deterministic, polite refusal. It NEVER names what was refused (e.g. "acquisition plans"):
     naming a category confirms it exists and tells the asker what to probe for. The denied labels
-    go only to the audit log. Offering what the caller CAN ask about reveals nothing new.
+    go only to the audit log.
     A partly refused question gets NO refusal text at all: the caller simply receives the answer to
     the part they may see, with no signal that anything was held back."""
     if not denied_labels or not fully_refused:
         return ""
-    text = "I can't help with that — it's outside your access level."
-    if permitted_labels:
-        text += f" I can help with {_join(list(permitted_labels))}."
-    return text
+    # Just the refusal: no list of the caller's own areas either (the brief only asks that it says
+    # the request is outside their access).
+    return "I can't help with that — it's outside your access level."
 
 
 def gate(grants: EffectiveGrants, intent: Intent) -> GateResult:
