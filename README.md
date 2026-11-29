@@ -35,6 +35,8 @@ docker compose run --rm seed          # load (or reset) the fictional MetaMob de
 
 All ports bind to 127.0.0.1. On the first start, `ollama-init` downloads BGE-M3 (1.2 GB). Logs: `docker compose logs -f api workers`.
 
+**Dev mode (recommended while changing code):** `scripts/dev.sh` runs the same stack with your code mounted into the containers. The API reloads, the workers and MCP server restart, and the portal hot-reloads within seconds of saving a file, with no image rebuilds. `scripts/dev.sh logs` follows the logs, and `scripts/dev.sh prod` switches back to the production images. Rebuild only when `requirements.lock` or `web/package*.json` change.
+
 **Local development without containers** (needs Python 3.12 and Node 20): start only the data services with `docker compose up -d db ollama ollama-init`, then
 
 ```bash

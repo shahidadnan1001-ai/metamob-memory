@@ -1,0 +1,69 @@
+# Dev mode: edit code on your Mac, containers pick it up in seconds (no image rebuilds).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#   (or: scripts/dev.sh)
+#
+# - api:     source mounted, uvicorn --reload
+# - workers: source mounted, restarted by watchfiles on any change under app/
+# - mcp:     source mounted, restarted by watchfiles
+# - web:     Next.js dev server with hot reload (no production build)
+# Rebuild images only when requirements.lock or web/package*.json change.
+# The dev portal runs as root so npm can write its node_modules volume (dev only; prod images do not).
+# Watchers poll, because Docker Desktop on macOS doesn't always forward file events into containers.
+
+x-dev-mounts: &dev-mounts
+  - ./app:/srv/app:ro
+  - ./seed:/srv/seed:ro
+  - ./scripts:/srv/scripts:ro
+  - ./evals:/srv/evals:ro
+
+x-dev-env: &dev-env
+  DATABASE_URL: postgresql://postgres:postgres@db:5432/metamob
+  APP_DATABASE_URL: postgresql://metamob_app:metamob_app_pw@db:5432/metamob
+  EMBEDDING_URL: http://ollama:11434/api/embed
+  WATCHFILES_FORCE_POLLING: "true"
+
+services:
+  api:
+    volumes: *dev-mounts
+    environment: *dev-env
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000",
+              "--reload", "--reload-dir", "/srv/app"]
+
+  workers:
+    volumes: *dev-mounts
+    environment: *dev-env
+    command: ["watchfiles", "--filter", "python", "python -m app.workers", "/srv/app"]
+
+  mcp:
+    volumes: *dev-mounts
+    environment:
+      <<: *dev-env
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: "8001"
+    command: ["watchfiles", "--filter", "python", "python -m app.mcp_server", "/srv/app"]
+
+  seed:
+    volumes: *dev-mounts
+    environment: *dev-env
+
+  migrate:
+    volumes:
+      - ./app:/srv/app:ro
+    environment: *dev-env
+
+  web:
+    image: node:20.19.4-alpine
+    build: !reset null
+    working_dir: /web
+    environment:
+      API_BASE_URL: http://api:8000
+      NEXT_TELEMETRY_DISABLED: "1"
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ./web:/web
+      - metamob_web_node_modules:/web/node_modules
+    command: ["sh", "-c", "npm ci && npx next dev -H 0.0.0.0 -p 3000"]
+
+volumes:
+  metamob_web_node_modules:
