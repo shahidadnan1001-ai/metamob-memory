@@ -1,6 +1,6 @@
 # MetaMob Organisational Memory — Prototype
 
-A working implementation of `docs/HLD.txt` + `docs/LLD.txt`: one memory layer for humans and AI agents, with access control enforced by PostgreSQL Row-Level Security (not by prompts).
+A working implementation of `docs/HLD.txt` + `docs/LLD.txt`: one memory layer for humans and AI agents, with access control secured by PostgreSQL Row-Level Security (not by prompts).
 
 ```
 Next.js portal (humans)      AI agents (MCP, :8001/mcp)
