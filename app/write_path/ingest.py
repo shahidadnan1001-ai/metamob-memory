@@ -15,6 +15,7 @@ from app.auth.policy import Caller
 from app.db.session import plain_connection
 from app.llm import LLMUnavailable, llm_available
 from app.write_path import worker
+from app.write_path.commit import ApprovalStateError
 
 SOURCES = ("meeting_note", "git_pr", "manual")
 MAX_RAW_TEXT = 200_000
@@ -71,6 +72,35 @@ async def submit_ingest(caller: Caller, source: str, raw_text: str, meta: dict |
                 "error": out.get("error")}
     # Normal path: the row is in the inbox; the inbox worker (python -m app.workers) consumes it.
     return {"job_id": job_id, "status": "queued", "result": None}
+
+
+async def retry_job(caller: Caller, job_id: str, *, wait: bool = False) -> dict:
+    """Re-run a failed job (or skip the remaining backoff of one queued after an error) once the
+    cause is fixed, e.g. after topping up API credit. Same rule as reading a job: only the
+    submitter or a human executive. Attempts reset; the stored trust and raw text are unchanged."""
+    current = await get_job(caller, job_id)  # raises LookupError / PermissionError
+    retryable = current["status"] == "failed" or (current["status"] == "queued" and current.get("error"))
+    if not retryable:
+        raise ApprovalStateError(f"job is {current['status']}; only failed jobs (or queued ones waiting "
+                                 "to retry after an error) can be retried")
+    async with plain_connection() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                """UPDATE inbox_events SET status = 'queued', attempts = 0, next_attempt_at = now(),
+                          claimed_at = NULL, finished_at = NULL, result = NULL, error = NULL
+                    WHERE id = $1::uuid AND workspace_id = $2""", str(job_id), caller.grants.workspace_id)
+            await conn.execute(
+                """INSERT INTO audit_log (workspace_id, principal_id, action, returned_ids, policy_reason)
+                   VALUES ($1, $2::uuid, 'ingest_retried', ARRAY[$3::uuid], $4)""",
+                caller.grants.workspace_id, caller.principal.id, str(job_id),
+                f"previous status {current['status']}: {(current.get('error') or '')[:300]}")
+    if wait:
+        if _extractor_needs_llm() and not llm_available():
+            raise LLMUnavailable("LLM not configured: set ANTHROPIC_API_KEY")
+        out = await worker.process_job(str(job_id), caller)
+        return {"job_id": str(job_id), "status": out["status"],
+                "result": redact_result(out["result"], caller.grants), "error": out.get("error")}
+    return {"job_id": str(job_id), "status": "queued", "result": None, "error": None}
 
 
 async def get_job(caller: Caller, job_id: str) -> dict:

@@ -63,6 +63,12 @@ async def get_ingest(job_id: str, caller: Caller = Depends(current_caller)) -> d
     return await _guard(ingest.get_job(caller, job_id))
 
 
+@router.post("/v1/ingest/{job_id}/retry")
+async def post_ingest_retry(job_id: str, wait: bool = Query(False), caller: Caller = Depends(current_caller)) -> dict:
+    """Re-run a failed job once its cause is fixed (e.g. API credit topped up). Submitter or executive only."""
+    return await _guard(ingest.retry_job(caller, job_id, wait=wait))
+
+
 @router.get("/v1/approvals")
 async def get_approvals(status: Literal["pending", "approved", "rejected"] = Query("pending"),
                         caller: Caller = Depends(current_caller)) -> list[dict]:

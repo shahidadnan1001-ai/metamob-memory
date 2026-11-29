@@ -36,7 +36,9 @@ class AnthropicProvider(LLMProvider):
         except self._sdk.APIConnectionError as e:
             raise LLMError(f"LLM connection error: {e}") from e
         except self._sdk.APIStatusError as e:
-            raise LLMError(f"LLM API error {e.status_code}: {e.message}") from e
+            billing = "credit balance" in str(e.message).lower() or e.status_code == 402
+            raise LLMError(f"LLM API error {e.status_code}: {e.message}", status_code=e.status_code,
+                           billing=billing) from e
         if resp.stop_reason == "refusal":
             raise LLMRefusal("model declined the request")
         if resp.stop_reason == "max_tokens":

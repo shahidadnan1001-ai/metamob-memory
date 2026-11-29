@@ -357,18 +357,35 @@ async def route_item(caller: Caller, item: dict, *, source_ref: str, job_id: str
 _CLAIM_COLS = "id, workspace_id, source, raw_text, meta, submitted_by, status, trust, attempts"
 
 
+RETRYABLE_STATUS = frozenset({408, 409, 429})  # plus every 5xx (incl. 529 overloaded)
+
+
 def is_transient(e: Exception) -> bool:
-    """Worth retrying: the model/embedding service was down, rate-limited or timed out.
-    A refusal, bad input or a bug won't succeed on retry, so those fail immediately."""
+    """Worth retrying: rate limits, overload, server errors, timeouts, connection errors, the embedding
+    server being down, or the LLM account being out of credit / not configured (an admin can fix those
+    without anyone resubmitting). Refusals and other request errors (400/401/403/404...) can't succeed
+    on retry, so they fail immediately."""
     from app.embeddings import EmbeddingUnavailable
 
     if isinstance(e, LLMRefusal):
         return False
-    return isinstance(e, (LLMError, EmbeddingUnavailable, ConnectionError, TimeoutError))
+    if isinstance(e, (EmbeddingUnavailable, ConnectionError, TimeoutError, LLMUnavailable)):
+        return True
+    if isinstance(e, LLMError):
+        code = e.status_code
+        return e.billing or code is None or code in RETRYABLE_STATUS or code >= 500
+    return False
 
 
-def retry_delay_seconds(attempts: int) -> int:
-    return min(600, 15 * 2 ** max(0, attempts - 1))  # 15s, 30s, 60s, ... capped at 10 min
+def needs_admin(e: Exception) -> bool:
+    """Failures only a human can fix (top up credit, set the API key): retry slowly."""
+    return isinstance(e, LLMUnavailable) or (isinstance(e, LLMError) and e.billing)
+
+
+def retry_delay_seconds(attempts: int, e: Exception | None = None) -> int:
+    if e is not None and needs_admin(e):
+        return min(3600, 300 * 2 ** max(0, attempts - 1))  # 5, 10, 20, 40 min ... capped at 1 h
+    return min(600, 15 * 2 ** max(0, attempts - 1))         # 15s, 30s, 60s ... capped at 10 min
 
 
 async def claim_job(job_id: str, workspace_id: str):
@@ -433,7 +450,7 @@ async def execute_claimed(job, caller: Caller | None = None) -> dict:
         retry = (not isinstance(e, AccessError)) and is_transient(e) and job["attempts"] < settings.inbox_max_attempts
         async with plain_connection() as conn:
             if retry:
-                delay = retry_delay_seconds(job["attempts"])
+                delay = retry_delay_seconds(job["attempts"], e)
                 await conn.execute(
                     """UPDATE inbox_events SET status = 'queued', error = $2, claimed_at = NULL,
                               next_attempt_at = now() + make_interval(secs => $3)

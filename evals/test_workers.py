@@ -189,3 +189,97 @@ async def test_outbox_failed_handler_leaves_event_for_retry(env, monkeypatch):
     monkeypatch.setattr(outbox, "HANDLERS", [boom])
     await outbox.run_once()
     assert await env["su"].fetchval("SELECT processed_at FROM outbox_events WHERE id = $1", eid) is None
+
+
+# ------------------------------------------------------------------ retry rules by error type
+@pytest.mark.parametrize("err, transient", [
+    (LLMError("429", status_code=429), True),
+    (LLMError("529 overloaded", status_code=529), True),
+    (LLMError("500", status_code=500), True),
+    (LLMError("timeout"), True),                                   # no status: connection/timeout
+    (LLMError("400 credit balance too low", status_code=400, billing=True), True),
+    (LLMError("400 bad request", status_code=400), False),
+    (LLMError("401", status_code=401), False),
+    (LLMError("404", status_code=404), False),
+])
+def test_transient_classification(err, transient):
+    assert worker.is_transient(err) is transient
+
+
+def test_out_of_credit_waits_longer():
+    billing = LLMError("credit balance too low", status_code=400, billing=True)
+    assert worker.retry_delay_seconds(1, billing) == 300 and worker.retry_delay_seconds(2, billing) == 600
+    assert worker.retry_delay_seconds(1, LLMError("503", status_code=503)) == 15
+
+
+async def test_out_of_credit_job_is_requeued_with_long_backoff(env, fake_llm):
+    fake_llm["raise"] = LLMError("LLM API error 400: Your credit balance is too low", status_code=400, billing=True)
+    out = await ingest.submit_ingest(env["owner"], "manual", "note")
+    await inbox.drain(WS)
+    row = await _job(env["su"], out["job_id"])
+    assert row["status"] == "queued" and "credit balance" in row["error"]
+    assert await env["su"].fetchval(
+        "SELECT next_attempt_at > now() + interval '4 minutes' FROM inbox_events WHERE id = $1::uuid", out["job_id"])
+
+
+async def test_bad_request_fails_immediately(env, fake_llm):
+    fake_llm["raise"] = LLMError("LLM API error 400: invalid request", status_code=400)
+    out = await ingest.submit_ingest(env["owner"], "manual", "note")
+    await inbox.drain(WS)
+    row = await _job(env["su"], out["job_id"])
+    assert row["status"] == "failed" and row["attempts"] == 1
+
+
+# ------------------------------------------------------------------ retry a job
+async def test_retry_failed_job_after_fixing_the_cause(env, fake_llm):
+    from app.write_path.commit import ApprovalStateError
+
+    fake_llm["raise"] = ValueError("bad input")
+    out = await ingest.submit_ingest(env["owner"], "manual", "note")
+    await inbox.drain(WS)
+    assert (await _job(env["su"], out["job_id"]))["status"] == "failed"
+
+    fake_llm["raise"] = None                      # "cause fixed"
+    r = await ingest.retry_job(env["owner"], out["job_id"])
+    row = await _job(env["su"], out["job_id"])
+    assert r["status"] == "queued" and row["status"] == "queued" and row["attempts"] == 0 and row["error"] is None
+    assert await env["su"].fetchval("SELECT count(*) FROM audit_log WHERE action = 'ingest_retried' "
+                                    "AND returned_ids @> ARRAY[$1::uuid]", out["job_id"]) == 1
+    await inbox.drain(WS)
+    assert (await _job(env["su"], out["job_id"]))["status"] == "done"
+
+    with pytest.raises(ApprovalStateError):      # a finished job can't be retried
+        await ingest.retry_job(env["owner"], out["job_id"])
+
+
+async def test_retry_with_wait_processes_in_request(env, fake_llm):
+    fake_llm["raise"] = ValueError("bad input")
+    out = await ingest.submit_ingest(env["owner"], "manual", "note")
+    await inbox.drain(WS)
+    fake_llm["raise"] = None
+    r = await ingest.retry_job(env["owner"], out["job_id"], wait=True)
+    assert r["status"] == "done"
+
+
+async def test_only_submitter_or_executive_can_retry(env, fake_llm):
+    fake_llm["raise"] = ValueError("bad input")
+    out = await ingest.submit_ingest(env["owner"], "manual", "note")
+    await inbox.drain(WS)
+    with pytest.raises(PermissionError):
+        await ingest.retry_job(env["agent"], out["job_id"])  # not the submitter, not an executive
+
+
+async def test_retry_endpoint(client, auth, superuser, fake_llm):
+    fake_llm["raise"] = ValueError("bad input")
+    hdr = await auth("head_eng")
+    r = await client.post("/v1/ingest", params={"wait": "true"}, headers=hdr,
+                          json={"source": "manual", "raw_text": "note for retry endpoint"})
+    job_id = r.json()["job_id"]
+    assert r.json()["status"] == "failed"
+    fake_llm["raise"] = None
+    r = await client.post(f"/v1/ingest/{job_id}/retry", params={"wait": "true"}, headers=hdr)
+    assert r.status_code == 200 and r.json()["status"] == "done"
+    r = await client.post(f"/v1/ingest/{job_id}/retry", headers=hdr)
+    assert r.status_code == 409
+    r = await client.post(f"/v1/ingest/{job_id}/retry", headers=await auth("contract_lua_dev_a"))
+    assert r.status_code == 403

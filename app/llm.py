@@ -18,7 +18,13 @@ from app.config import settings
 
 
 class LLMError(Exception):
-    pass
+    """status_code: the provider's HTTP status (None for connection errors/timeouts/bad output).
+    billing: the account is out of credit / over its spend limit (fixable by an admin, so retryable)."""
+
+    def __init__(self, message: str = "", *, status_code: int | None = None, billing: bool = False) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+        self.billing = billing
 
 
 class LLMRefusal(LLMError):
