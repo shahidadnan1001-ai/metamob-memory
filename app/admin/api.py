@@ -256,7 +256,9 @@ class AgentTokenBody(BaseModel):
 
 def mcp_config(token: str) -> dict:
     url = os.environ.get("MCP_PUBLIC_URL", "http://localhost:8001/mcp")
-    return {"mcpServers": {"metamob-memory": {"url": url, "headers": {"Authorization": f"Bearer {token}"}}}}
+    # "type": "http" is required by Claude Code for remote servers; Cursor / Claude Desktop accept it too.
+    return {"mcpServers": {"metamob-memory": {"type": "http", "url": url,
+                                              "headers": {"Authorization": f"Bearer {token}"}}}}
 
 
 @router.post("/v1/admin/agents/{agent_id}/token")
