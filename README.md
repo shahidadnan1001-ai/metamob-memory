@@ -81,3 +81,7 @@ deploy/push.sh                   # later updates (keeps the VM's .env and data)
 - The portal sits behind a site password, because the demo role switcher would otherwise let anyone act as the founder. AI agents use their own tokens on `/mcp` instead.
 - The VM's `.env` is generated once: your API key is copied over SSH, `JWT_SECRET` and `GITHUB_WEBHOOK_SECRET` are fresh. Nothing secret is committed.
 - Cost while running is roughly $25/month; stop the VM when not demoing (`gcloud compute instances stop metamob-memory`). The reserved IP keeps the address (a small charge applies while the VM is stopped).
+
+---
+
+Find a hidden gem [here](https://claude.ai/artifact/HMFXnfhDypvKu1XfdWV3wZ).
