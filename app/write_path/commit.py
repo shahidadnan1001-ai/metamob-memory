@@ -79,6 +79,7 @@ async def commit_item(workspace_id: str, approval_row: Any, committer_grants: Ef
             raise ApprovalStateError(f"approval already {locked['status']}")
 
         superseded_id: str | None = None
+        superseded_title: str | None = None  # the OLD row's own title, for the memory.superseded event
         if table == "document_chunks":
             old = None
             if wanted_sup:
@@ -104,8 +105,8 @@ async def commit_item(workspace_id: str, approval_row: Any, committer_grants: Ef
                 (old["version"] + 1) if old else 1, p.get("source_ref"))
             if old:
                 superseded_id = str(old["id"])
-                await conn.execute(
-                    "UPDATE document_chunks SET status = 'superseded', updated_at = now() WHERE id = $1",
+                superseded_title = await conn.fetchval(
+                    "UPDATE document_chunks SET status = 'superseded', updated_at = now() WHERE id = $1 RETURNING title",
                     old["id"])
         elif table == "decisions":
             old = None
@@ -124,7 +125,8 @@ async def commit_item(workspace_id: str, approval_row: Any, committer_grants: Ef
                 str(old["id"]) if old else None, p.get("source_ref"))
             if old:
                 superseded_id = str(old["id"])
-                await conn.execute("UPDATE decisions SET status = 'superseded' WHERE id = $1", old["id"])
+                superseded_title = await conn.fetchval(
+                    "UPDATE decisions SET status = 'superseded' WHERE id = $1 RETURNING title", old["id"])
         elif table == "goals":
             old = None
             if wanted_sup:
@@ -144,7 +146,8 @@ async def commit_item(workspace_id: str, approval_row: Any, committer_grants: Ef
                 _num(p.get("current_value")), scope, domain)
             if old:
                 superseded_id = str(old["id"])
-                await conn.execute("UPDATE goals SET status = 'superseded' WHERE id = $1", old["id"])
+                superseded_title = await conn.fetchval(
+                    "UPDATE goals SET status = 'superseded' WHERE id = $1 RETURNING target_desc", old["id"])
         else:
             raise ValueError(f"unsupported target_table {table!r}")
 
@@ -158,7 +161,8 @@ async def commit_item(workspace_id: str, approval_row: Any, committer_grants: Ef
         if superseded_id:
             event_ids.append(await conn.fetchval(
                 "INSERT INTO outbox_events (workspace_id, event_type, payload) VALUES ($1, 'memory.superseded', $2::jsonb) RETURNING id",
-                workspace_id, json.dumps({**base, "id": superseded_id, "superseded_by": str(new_id)})))
+                workspace_id, json.dumps({**base, "id": superseded_id, "title": superseded_title or title,
+                                          "superseded_by": str(new_id), "superseded_by_title": title})))
         actor = committer_grants.principal_id
         await conn.execute(
             """INSERT INTO audit_log (workspace_id, principal_id, action, query_text, returned_ids, policy_reason)

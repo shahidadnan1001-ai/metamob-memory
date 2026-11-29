@@ -309,6 +309,9 @@ function Events({ reloadKey }: { reloadKey: number }) {
                 <span className="small muted nowrap">{fmtDate(r.created_at)}</span>{" "}
                 <span className="tag">{str(r.event_type ?? r.type)}</span>{" "}
                 {str(p.title ?? p.table ?? "")}
+                {p.superseded_by_title ? (
+                  <span className="small muted"> → replaced by “{str(p.superseded_by_title)}”</span>
+                ) : null}
                 {p.scope ? <span className="small muted"> · {str(p.scope)}/{str(p.domain)}</span> : null}
                 {p.version ? <span className="small muted"> · v{str(p.version)}</span> : null}
               </li>

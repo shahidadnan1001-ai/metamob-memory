@@ -135,6 +135,11 @@ async def test_mixed_note_split_route_commit_and_redaction(env, no_llm):
     evs = await su.fetch("SELECT event_type, payload FROM outbox_events WHERE workspace_id = $1 ORDER BY id", WS)
     types = [e["event_type"] for e in evs]
     assert "memory.committed" in types and "memory.superseded" in types
+    # The superseded event describes the OLD row (its own title), and names what replaced it.
+    sup = json.loads(next(e["payload"] for e in evs if e["event_type"] == "memory.superseded"))
+    com = json.loads(next(e["payload"] for e in evs if e["event_type"] == "memory.committed"))
+    assert sup["id"] == env["old_chunk"] and sup["title"] == old["title"]
+    assert sup["superseded_by"] == com["id"] and sup["superseded_by_title"] == new["title"]
     assert await su.fetchval("SELECT count(*) FROM audit_log WHERE workspace_id = $1 AND action = 'write_auto_approved'", WS) == 1
     assert await approvals.memory_version(WS) > v0
 
