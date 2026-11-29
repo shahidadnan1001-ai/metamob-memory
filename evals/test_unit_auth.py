@@ -149,7 +149,9 @@ async def test_demo_token_presets(client):
     r = await client.get("/v1/auth/presets")
     assert r.status_code == 200
     presets = {p["preset"]: p for p in r.json()}
-    assert set(presets) == set(DEMO_PRINCIPALS)
+    assert set(presets) == {k for k, v in DEMO_PRINCIPALS.items() if v.get("switchable", True)}
+    assert "github_connector" not in presets  # webhook identity, not a demo role
+    assert (await client.post("/v1/auth/token", json={"preset": "github_connector"})).status_code == 404
     assert presets["lua_agent_a"]["principal_type"] == "agent"
     assert (await client.post("/v1/auth/token", json={"preset": "no_such"})).status_code == 404
     r = await client.post("/v1/auth/token", json={"preset": "lua_agent_a"})

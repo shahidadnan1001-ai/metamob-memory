@@ -27,7 +27,8 @@ DEMO_PRINCIPALS: dict[str, dict] = {
     "github_connector": {"id": "11111111-1111-4111-8111-000000000007", "email": None,
                          "display_name": "GitHub Connector (merged PRs)", "principal_type": "agent",
                          "role": "core_team", "is_admin": False,
-                         "owner_preset": "head_eng", "agent_preset": "github_connector"},
+                         "owner_preset": "head_eng", "agent_preset": "github_connector",
+                         "switchable": False},  # system identity for the webhook, not a demo role
 }
 
 GITHUB_CONNECTOR_ID = DEMO_PRINCIPALS["github_connector"]["id"]

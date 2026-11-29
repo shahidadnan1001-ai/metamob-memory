@@ -140,7 +140,7 @@ async def demo_token(body: TokenBody, request: Request, response: Response, set_
     _require_demo()
     if body.preset:
         preset = DEMO_PRINCIPALS.get(body.preset)
-        if preset is None:
+        if preset is None or not preset.get("switchable", True):
             raise HTTPException(status_code=404, detail=f"unknown preset '{body.preset}'")
         principal_id = preset["id"]
     elif body.principal_id:
@@ -165,7 +165,7 @@ async def presets() -> list[dict]:
     return [
         {"preset": k, "display_name": v["display_name"], "email": v["email"], "role": v["role"],
          "principal_type": v["principal_type"], "is_admin": v["is_admin"]}
-        for k, v in DEMO_PRINCIPALS.items()
+        for k, v in DEMO_PRINCIPALS.items() if v.get("switchable", True)
     ]
 
 

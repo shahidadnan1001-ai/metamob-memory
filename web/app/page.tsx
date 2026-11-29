@@ -6,9 +6,10 @@ import Header from "@/components/Header";
 import AskTab from "@/components/AskTab";
 import MemoryTab from "@/components/MemoryTab";
 import IngestTab from "@/components/IngestTab";
+import ReviewQueueTab from "@/components/ReviewQueueTab";
 import AdminTab from "@/components/AdminTab";
 
-type Tab = "ask" | "memory" | "ingest" | "admin";
+type Tab = "ask" | "memory" | "ingest" | "review" | "admin";
 
 export default function Home() {
   const [me, setMe] = useState<Me | null>(null);
@@ -45,7 +46,8 @@ export default function Home() {
   const tabs: { id: Tab; label: string }[] = [
     { id: "ask", label: "Ask" },
     { id: "memory", label: "Memory" },
-    { id: "ingest", label: "Ingest & Approvals" },
+    { id: "ingest", label: "Add to Memory" },
+    { id: "review", label: "Review Queue" },
     ...(isAdmin ? [{ id: "admin" as Tab, label: "Admin" }] : []),
   ];
 
@@ -77,6 +79,7 @@ export default function Home() {
             {tab === "ask" && <AskTab />}
             {tab === "memory" && <MemoryTab me={me} />}
             {tab === "ingest" && <IngestTab />}
+            {tab === "review" && <ReviewQueueTab />}
             {tab === "admin" && isAdmin && <AdminTab me={me} />}
           </div>
         )}

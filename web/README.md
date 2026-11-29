@@ -1,6 +1,6 @@
 # MetaMob Memory — internal portal (Next.js)
 
-Internal web UI for the organisational-memory prototype: Ask, Memory browser, Ingest & Approvals, and the
+Internal web UI for the organisational-memory prototype: Ask, Memory browser, Add to Memory, Review Queue, and the
 admin-gated Admin tab (onboarding humans, provisioning AI agents, minting MCP tokens, audit log).
 
 ## Run
